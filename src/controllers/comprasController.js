@@ -261,6 +261,75 @@ export async function crearCompra(req, res) {
     }
 }
 
+// Ultimo precio pagado por cada producto (solo lectura), para mostrarlo al cargar
+// una compra y ver si el producto subio o bajo. Sale de compra_items.precio_unitario
+// (el costo exacto de cada compra, congelado), sin contar compras anuladas ni lineas
+// de costo 0 (bonificaciones/muestras). Orden: fecha real de la compra, y a igual
+// fecha la que se registro despues.
+//   ?productoIds=<uuid>,<uuid>...   (hasta 100)
+//   ?proveedorId=<uuid>             (opcional: tambien la ultima compra a ESE proveedor)
+// Responde { [productoId]: { ultima, anterior, delProveedor } } - cada uno
+// { precio, fecha, proveedorId, proveedorNombre } o null.
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export async function ultimosPreciosCompra(req, res) {
+    const { empresaId } = req.usuario;
+    const ids = String(req.query.productoIds || '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+    if (ids.length === 0 || ids.length > 100 || !ids.every((id) => UUID_RE.test(id))) {
+        return res.status(400).json({ error: 'productoIds debe tener entre 1 y 100 ids válidos' });
+    }
+    const proveedorId = req.query.proveedorId ? String(req.query.proveedorId) : null;
+    if (proveedorId && !UUID_RE.test(proveedorId)) {
+        return res.status(400).json({ error: 'proveedorId inválido' });
+    }
+
+    const columnas = `ci.producto_id, ci.precio_unitario, to_char(c.fecha_compra, 'YYYY-MM-DD') AS fecha,
+                      c.proveedor_id, pr.nombre AS proveedor_nombre`;
+    const desde = `FROM compra_items ci
+                   JOIN compras c ON c.id = ci.compra_id
+                   JOIN proveedores pr ON pr.id = c.proveedor_id
+                   WHERE c.anulada = false AND ci.precio_unitario > 0 AND ci.producto_id = ANY($1::uuid[])`;
+
+    const generales = await consultaDeEmpresa(
+        empresaId,
+        `SELECT * FROM (
+            SELECT ${columnas},
+                   ROW_NUMBER() OVER (PARTITION BY ci.producto_id ORDER BY c.fecha_compra DESC, c.creado_en DESC) AS rn
+            ${desde}
+         ) t WHERE rn <= 2`,
+        [ids]
+    );
+    const delProveedor = proveedorId
+        ? await consultaDeEmpresa(
+              empresaId,
+              `SELECT * FROM (
+                  SELECT ${columnas},
+                         ROW_NUMBER() OVER (PARTITION BY ci.producto_id ORDER BY c.fecha_compra DESC, c.creado_en DESC) AS rn
+                  ${desde} AND c.proveedor_id = $2
+               ) t WHERE rn = 1`,
+              [ids, proveedorId]
+          )
+        : { rows: [] };
+
+    const aCompra = (f) => ({
+        precio: Number(f.precio_unitario),
+        fecha: f.fecha,
+        proveedorId: f.proveedor_id,
+        proveedorNombre: f.proveedor_nombre,
+    });
+    const resultado = Object.fromEntries(ids.map((id) => [id, { ultima: null, anterior: null, delProveedor: null }]));
+    for (const f of generales.rows) {
+        resultado[f.producto_id][Number(f.rn) === 1 ? 'ultima' : 'anterior'] = aCompra(f);
+    }
+    for (const f of delProveedor.rows) {
+        resultado[f.producto_id].delProveedor = aCompra(f);
+    }
+    res.json(resultado);
+}
+
 // Mismos filtros para el listado y para el resumen, asi lo que suma el
 // resumen siempre coincide con lo que se ve en la lista.
 function filtroCompras({ q, desde, hasta }) {

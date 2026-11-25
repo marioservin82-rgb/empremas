@@ -25,6 +25,74 @@ function hoyISO() {
   return new Date().toISOString().slice(0, 10);
 }
 
+const formatoPct = new Intl.NumberFormat("es-PY", { maximumFractionDigits: 1 });
+
+// Cuanto cambio el costo que se esta cargando respecto de una compra anterior.
+function textoVariacion(actual, referencia) {
+  if (!(actual > 0) || !(referencia > 0)) return null;
+  const pct = ((actual - referencia) / referencia) * 100;
+  if (Math.abs(pct) < 0.05) return { texto: "= igual", clase: "font-semibold text-slate-500" };
+  const n = formatoPct.format(Math.abs(pct));
+  return pct > 0
+    ? { texto: `▲ subió ${n} %`, clase: "font-semibold text-red-600" }
+    : { texto: `▼ bajó ${n} %`, clase: "font-semibold text-green-700" };
+}
+
+function fechaCorta(iso) {
+  const [a, m, d] = iso.split("-");
+  return `${d}/${m}/${a}`;
+}
+
+function haceDias(iso) {
+  const dias = Math.round((Date.now() - new Date(`${iso}T12:00:00`).getTime()) / 86400000);
+  if (dias <= 0) return "hoy";
+  if (dias === 1) return "ayer";
+  return `hace ${dias} días`;
+}
+
+// Ultimo precio pagado por este producto (y a este proveedor), para ver al
+// cargar la compra si subio o bajo. `datos` viene de /api/compras/ultimos-precios.
+function UltimaCompra({ item, datos, hayProveedor, onUsar }) {
+  if (!datos) return null;
+  const u = datos.ultima;
+  if (!u) {
+    return <p className="mb-3 text-xs text-slate-400">Primera compra registrada de este producto: no hay precio anterior para comparar.</p>;
+  }
+  const v = textoVariacion(item.precioUnitario, u.precio);
+  const p = datos.delProveedor;
+  const otroProveedor = hayProveedor && p && p.proveedorId !== u.proveedorId;
+  const vProv = otroProveedor ? textoVariacion(item.precioUnitario, p.precio) : null;
+  const boton = "font-semibold text-navy underline hover:text-brand";
+  return (
+    <div className="mb-3 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span>
+          Última compra: <b className="text-slate-800">Gs {formatoGs.format(u.precio)}</b> · {haceDias(u.fecha)} ({fechaCorta(u.fecha)}) ·{" "}
+          {u.proveedorNombre}
+          {datos.anterior && <span className="text-slate-400"> · antes Gs {formatoGs.format(datos.anterior.precio)}</span>}
+        </span>
+        {v && <span className={v.clase}>{v.texto}</span>}
+      </div>
+      {item.precioUnitario !== u.precio && (
+        <button type="button" onClick={() => onUsar(u.precio)} className={`mt-1 ${boton}`}>
+          Usar el precio de la última compra
+        </button>
+      )}
+      {otroProveedor && (
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-2">
+          <span>
+            A <b>{p.proveedorNombre}</b> la última vez: <b className="text-slate-800">Gs {formatoGs.format(p.precio)}</b> ({fechaCorta(p.fecha)})
+          </span>
+          {vProv && <span className={vProv.clase}>{vProv.texto}</span>}
+        </div>
+      )}
+      {hayProveedor && !p && (
+        <p className="mt-2 border-t border-slate-200 pt-2 text-slate-400">Todavía no le compraste este producto a este proveedor.</p>
+      )}
+    </div>
+  );
+}
+
 function margen(costo, precioVenta) {
   if (!(costo > 0)) return null;
   return Math.round(((precioVenta - costo) / costo) * 100);
@@ -91,6 +159,19 @@ export default function NuevaCompra() {
 
   const [margenHabilitado, setMargenHabilitado] = useState(false);
   const [recomendaciones, setRecomendaciones] = useState({});
+  // Ultimo precio pagado por cada producto del carrito (ver UltimaCompra).
+  const [ultimosPrecios, setUltimosPrecios] = useState({});
+  const idsCarrito = carrito.slice(0, 100).map((i) => i.productoId).join(",");
+  useEffect(() => {
+    if (!idsCarrito) return;
+    const q = new URLSearchParams({ productoIds: idsCarrito });
+    if (proveedor?.id) q.set("proveedorId", proveedor.id);
+    apiFetch(`/api/compras/ultimos-precios?${q.toString()}`)
+      .then((r) => setUltimosPrecios((actual) => ({ ...actual, ...r })))
+      .catch(() => {
+        // Es solo una referencia: si falla, la compra se carga igual.
+      });
+  }, [idsCarrito, proveedor?.id]);
 
   useEffect(() => {
     if (!localStorage.getItem("empremas_token")) {
@@ -775,6 +856,13 @@ export default function NuevaCompra() {
                           Gs {formatoGs.format(i.cantidad * i.precioUnitario)}
                         </p>
                       </div>
+
+                      <UltimaCompra
+                        item={i}
+                        datos={ultimosPrecios[i.productoId]}
+                        hayProveedor={!!proveedor}
+                        onUsar={(precio) => actualizarItem(i.productoId, "precioUnitario", precio)}
+                      />
 
                       <div className="border-t border-dashed border-slate-200 pt-3">
                         <p className="mb-2 text-xs font-medium text-slate-500">
