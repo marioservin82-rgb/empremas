@@ -10,6 +10,7 @@ const ETIQUETA_ROL = {
   encargado: "Encargado",
   cajero: "Cajero",
   mesero: "Mesero",
+  contador: "Contador",
 };
 
 export default function Empleados() {

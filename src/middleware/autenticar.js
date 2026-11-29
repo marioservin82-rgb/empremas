@@ -21,6 +21,22 @@ export async function autenticar(req, res, next) {
         }
         req.usuario = payload;
 
+        // El contador de la empresa es un rol de solo lectura: solo puede
+        // usar el Libro Diario, ver su propio usuario y cambiar su clave.
+        // Muchas rutas de consulta no filtran por rol (las usa cualquier
+        // empleado), asi que se le cierra todo lo demas aca, en un solo lugar.
+        if (payload.rol === 'contador') {
+            const ruta = req.originalUrl.split('?')[0];
+            const permitido =
+                ruta === '/api/libro-diario' ||
+                ruta.startsWith('/api/libro-diario/') ||
+                ruta === '/api/usuarios/yo' ||
+                ruta === '/api/usuarios/mi-password';
+            if (!permitido) {
+                return res.status(403).json({ error: 'Tu usuario de contador solo puede ver el Libro Diario' });
+            }
+        }
+
         // Acceso transversal: cada usuario queda atado a UNA sucursal fija
         // desde el login (payload.sucursalId), salvo el dueño - el panel le
         // ofrece un selector para "trabajar" en cualquier sucursal de su

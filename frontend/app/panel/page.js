@@ -30,6 +30,7 @@ const ETIQUETA_ROL = {
   encargado: "Encargado",
   cajero: "Cajero",
   mesero: "Mesero",
+  contador: "Contador",
 };
 
 export default function Panel() {
@@ -60,7 +61,14 @@ export default function Panel() {
       return;
     }
     apiFetch("/api/usuarios/yo")
-      .then(setYo)
+      .then((u) => {
+        // El contador de la empresa solo tiene el Libro Diario.
+        if (u?.rol === "contador") {
+          router.replace("/libro-diario");
+          return;
+        }
+        setYo(u);
+      })
       .catch(() => {});
     apiFetch("/api/empresas/actual")
       .then((e) => {

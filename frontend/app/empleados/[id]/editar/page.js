@@ -144,11 +144,12 @@ export default function EditarEmpleado() {
           <input value={nombre} onChange={(e) => setNombre(e.target.value)} className={campo} />
 
           <label className={etiqueta}>Rol</label>
-          <div className={`mb-4 grid gap-2 ${lomiteriaHabilitada ? "grid-cols-3" : "grid-cols-2"}`}>
+          <div className={`mb-4 grid gap-2 ${lomiteriaHabilitada ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3"}`}>
             {[
               { valor: "cajero", etiqueta: "Cajero" },
               { valor: "encargado", etiqueta: "Encargado" },
               ...(lomiteriaHabilitada ? [{ valor: "mesero", etiqueta: "Mesero" }] : []),
+              { valor: "contador", etiqueta: "Contador" },
             ].map((r) => (
               <button
                 key={r.valor}

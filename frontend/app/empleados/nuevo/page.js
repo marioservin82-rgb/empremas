@@ -69,11 +69,12 @@ export default function NuevoEmpleado() {
           <input required type="password" value={password} onChange={(e) => setPassword(e.target.value)} className={campo} placeholder="Al menos 6 caracteres" />
 
           <label className={etiqueta}>Rol</label>
-          <div className={`mb-4 grid gap-2 ${lomiteriaHabilitada ? "grid-cols-3" : "grid-cols-2"}`}>
+          <div className={`mb-4 grid gap-2 ${lomiteriaHabilitada ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3"}`}>
             {[
               { valor: "cajero", etiqueta: "Cajero" },
               { valor: "encargado", etiqueta: "Encargado" },
               ...(lomiteriaHabilitada ? [{ valor: "mesero", etiqueta: "Mesero" }] : []),
+              { valor: "contador", etiqueta: "Contador" },
             ].map((r) => (
               <button
                 key={r.valor}
@@ -89,7 +90,8 @@ export default function NuevoEmpleado() {
           </div>
           <p className="mb-4 text-xs text-slate-400">
             Encargado puede hacer casi todo lo que vos, incluido autorizar anulaciones con PIN. Cajero solo vende,
-            cobra y cotiza.{lomiteriaHabilitada && " Mesero solo entra a Mesas/Cocina, no a Vender/Stock/Caja."}
+            cobra y cotiza.{lomiteriaHabilitada && " Mesero solo entra a Mesas/Cocina, no a Vender/Stock/Caja."} Contador es para tu contador:
+            solo ve el Libro Diario (no vende ni modifica nada) y no cuenta contra el límite de usuarios de tu plan.
           </p>
 
           {sucursales.length > 0 && (

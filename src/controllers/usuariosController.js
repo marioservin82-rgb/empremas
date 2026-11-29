@@ -2,7 +2,7 @@ import bcrypt from 'bcrypt';
 import pool, { consultaDeEmpresa, transaccionDeEmpresa } from '../config/db.js';
 
 const PIN_VALIDO = /^\d{4}$/;
-const ROLES_ASIGNABLES = ['encargado', 'cajero', 'mesero'];
+const ROLES_ASIGNABLES = ['encargado', 'cajero', 'mesero', 'contador'];
 const PERMISOS_VALIDOS = [
     'ver_costos',
     'ver_reportes',
@@ -82,7 +82,7 @@ export async function crearUsuario(req, res) {
         return res.status(400).json({ error: 'La contraseña debe tener al menos 6 caracteres' });
     }
     if (!ROLES_ASIGNABLES.includes(rol)) {
-        return res.status(400).json({ error: 'El rol debe ser encargado, cajero o mesero' });
+        return res.status(400).json({ error: 'El rol debe ser encargado, cajero, mesero o contador' });
     }
     if (rol === 'mesero') {
         const empresaFila = await pool.query(`SELECT lomiteria_habilitada FROM empresas WHERE id = $1`, [empresaId]);
@@ -92,12 +92,13 @@ export async function crearUsuario(req, res) {
     }
 
     const limiteResultado = await pool.query(
-        `SELECT e.limite_usuarios, (SELECT COUNT(*) FROM usuarios u WHERE u.empresa_id = e.id AND u.activo = true) AS activos
+        `SELECT e.limite_usuarios, (SELECT COUNT(*) FROM usuarios u WHERE u.empresa_id = e.id AND u.activo = true AND u.rol <> 'contador') AS activos
          FROM empresas e WHERE e.id = $1`,
         [empresaId]
     );
     const { limite_usuarios: limiteUsuarios, activos } = limiteResultado.rows[0];
-    if (Number(activos) >= Number(limiteUsuarios)) {
+    // El contador de la empresa no cuenta contra el limite del plan.
+    if (rol !== 'contador' && Number(activos) >= Number(limiteUsuarios)) {
         return res.status(403).json({ error: `Tu plan permite hasta ${limiteUsuarios} usuarios activos` });
     }
 
@@ -161,7 +162,7 @@ export async function actualizarUsuario(req, res) {
         return res.status(400).json({ error: 'No podés editarte a vos mismo desde acá' });
     }
     if (rol !== undefined && !ROLES_ASIGNABLES.includes(rol)) {
-        return res.status(400).json({ error: 'El rol debe ser encargado, cajero o mesero' });
+        return res.status(400).json({ error: 'El rol debe ser encargado, cajero, mesero o contador' });
     }
     if (password !== undefined && password.length < 6) {
         return res.status(400).json({ error: 'La contraseña debe tener al menos 6 caracteres' });

@@ -144,6 +144,11 @@ export default function Ventas() {
                 Reporte
               </Link>
             )}
+            {esDuenoOEncargado && (
+              <Link href="/libro-diario" className="text-sm font-semibold text-navy hover:text-brand">
+                Libro Diario
+              </Link>
+            )}
             {esDueno && (
               <Link href="/ventas/ganancia" className="text-sm font-semibold text-navy hover:text-brand">
                 Ganancia

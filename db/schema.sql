@@ -2499,3 +2499,18 @@ ALTER TABLE clientes ADD COLUMN precio_contado_en_credito BOOLEAN NOT NULL DEFAU
 
 -- Servicio con precio y costo libres (ej. flete): se cargan en cada venta, no salen del catalogo.
 ALTER TABLE productos ADD COLUMN precio_libre BOOLEAN NOT NULL DEFAULT false;
+
+-- Libro Diario para el contador: rol de solo lectura + plan de cuentas basico editable.
+ALTER TYPE rol_usuario ADD VALUE IF NOT EXISTS 'contador';
+CREATE TABLE libro_cuentas (
+    empresa_id  UUID NOT NULL REFERENCES empresas(id) ON DELETE CASCADE,
+    clave       TEXT NOT NULL CHECK (clave IN ('caja', 'bancos', 'deudores', 'ventas', 'iva10', 'iva5')),
+    codigo      TEXT NOT NULL,
+    nombre      TEXT NOT NULL,
+    actualizado_en TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (empresa_id, clave)
+);
+ALTER TABLE libro_cuentas ENABLE ROW LEVEL SECURITY;
+ALTER TABLE libro_cuentas FORCE ROW LEVEL SECURITY;
+CREATE POLICY libro_cuentas_aislamiento ON libro_cuentas
+        USING (empresa_id = current_setting('app.empresa_actual', true)::uuid);
