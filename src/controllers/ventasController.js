@@ -2012,6 +2012,106 @@ export async function reporteVentas(req, res) {
     });
 }
 
+// Ranking de clientes por compras y por ganancia (solo dueno: muestra costos).
+// Misma ganancia que reporteGanancia (sin IVA, costo congelado de cada venta),
+// sumada por cliente. "Solo contado" incluye contado y mayorista, que se cobran
+// en el momento. Las ventas a "Consumidor Final" no se atribuyen a nadie: salen
+// aparte en sinIdentificar. Excluye ventas anuladas.
+export async function rankingClientes(req, res) {
+    const { empresaId } = req.usuario;
+    const hoy = new Date().toISOString().slice(0, 10);
+    const desde = /^\d{4}-\d{2}-\d{2}$/.test(req.query.desde || '') ? req.query.desde : hoy.slice(0, 8) + '01';
+    const hasta = /^\d{4}-\d{2}-\d{2}$/.test(req.query.hasta || '') ? req.query.hasta : hoy;
+    const soloContado = req.query.soloContado === '1';
+
+    const LIMITE = 1000;
+    const r = await consultaDeEmpresa(
+        empresaId,
+        `WITH vv AS (
+             SELECT v.id, v.cliente_id, v.tipo_pago, v.saldo_pendiente, v.creado_en,
+                    SUM(vi.subtotal) AS con_iva,
+                    SUM(vi.subtotal / (1 + p.tasa_iva::numeric / 100)) AS vendido,
+                    SUM(vi.cantidad * vi.costo_unitario / (1 + p.tasa_iva::numeric / 100)) AS costo,
+                    COUNT(*) FILTER (WHERE vi.costo_unitario = 0 AND NOT p.es_servicio) AS sin_costo
+             FROM ventas v
+             JOIN venta_items vi ON vi.venta_id = v.id
+             JOIN productos p ON p.id = vi.producto_id
+             WHERE v.anulada = false AND v.creado_en >= $1::date AND v.creado_en < ($2::date + INTERVAL '1 day')
+               ${soloContado ? "AND v.tipo_pago IN ('contado', 'mayorista')" : ''}
+             GROUP BY v.id
+         )
+         SELECT c.id, c.nombre, c.documento, c.celular, c.es_generico,
+                COUNT(*) AS visitas,
+                SUM(vv.con_iva) AS compras,
+                SUM(vv.vendido) AS vendido,
+                SUM(vv.costo) AS costo,
+                SUM(vv.sin_costo) AS sin_costo,
+                SUM(vv.saldo_pendiente) AS pendiente,
+                MAX(vv.creado_en) AS ultima_compra
+         FROM vv
+         JOIN clientes c ON c.id = vv.cliente_id
+         GROUP BY c.id
+         ORDER BY SUM(vv.vendido) - SUM(vv.costo) DESC
+         LIMIT ${LIMITE + 1}`,
+        [desde, hasta]
+    );
+
+    const fila = (f) => {
+        const vendido = Math.round(Number(f.vendido));
+        const costo = Math.round(Number(f.costo));
+        const visitas = Number(f.visitas);
+        const compras = Math.round(Number(f.compras));
+        return {
+            id: f.id,
+            nombre: f.nombre,
+            documento: f.documento,
+            celular: f.celular,
+            visitas,
+            compras,
+            ticketPromedio: visitas > 0 ? Math.round(compras / visitas) : 0,
+            vendidoSinIva: vendido,
+            lineasSinCosto: Number(f.sin_costo),
+            ganancia: vendido - costo,
+            margenPct: vendido > 0 ? ((vendido - costo) / vendido) * 100 : 0,
+            pendiente: Math.round(Number(f.pendiente)),
+            ultimaCompra: f.ultima_compra,
+        };
+    };
+
+    const truncado = r.rows.length > LIMITE;
+    const todas = r.rows.slice(0, LIMITE);
+    const genericos = todas.filter((f) => f.es_generico).map(fila);
+    const clientes = todas.filter((f) => !f.es_generico).map(fila);
+
+    const suma = (lista, k) => lista.reduce((a, f) => a + f[k], 0);
+    const resumen = (lista) => {
+        const compras = suma(lista, 'compras');
+        const ganancia = suma(lista, 'ganancia');
+        const vendido = suma(lista, 'vendidoSinIva');
+        return { visitas: suma(lista, 'visitas'), compras, ganancia, margenPct: vendido > 0 ? (ganancia / vendido) * 100 : 0 };
+    };
+    const general = resumen([...clientes, ...genericos]);
+
+    // "Compra mucho pero deja poco": de la mitad de arriba por monto comprado, con
+    // margen 5 puntos o mas por debajo del general del periodo Y menor a 3/4 de
+    // ese margen (asi un 45 % frente a un 52 % general no se marca).
+    const ordenadasPorCompras = [...clientes].sort((a, b) => b.compras - a.compras);
+    const corte = ordenadasPorCompras[Math.floor((ordenadasPorCompras.length - 1) / 2)]?.compras ?? 0;
+    for (const c of clientes) {
+        c.margenBajo = clientes.length >= 4 && c.compras >= corte && c.visitas >= 2 && c.margenPct < general.margenPct - 5 && c.margenPct < general.margenPct * 0.75;
+    }
+
+    res.json({
+        desde,
+        hasta,
+        soloContado,
+        truncado,
+        general,
+        sinIdentificar: genericos.length ? resumen(genericos) : null,
+        clientes,
+    });
+}
+
 // Ganancia por venta de un periodo (solo dueno - ver la ruta). Ganancia bruta
 // = lo cobrado por cada linea (ya con descuentos) menos el costo que tenia el
 // producto AL MOMENTO de vender (venta_items.costo_unitario, mismo dato que usa

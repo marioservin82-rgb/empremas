@@ -150,6 +150,11 @@ export default function Ventas() {
               </Link>
             )}
             {esDueno && (
+              <Link href="/ventas/ranking-clientes" className="text-sm font-semibold text-navy hover:text-brand">
+                Ranking de clientes
+              </Link>
+            )}
+            {esDueno && (
               <Link href="/ventas/ganancia" className="text-sm font-semibold text-navy hover:text-brand">
                 Ganancia
               </Link>

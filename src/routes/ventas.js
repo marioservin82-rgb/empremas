@@ -12,6 +12,7 @@ import {
     cancelarVentaEnSifen,
     reporteVentas,
     reporteGanancia,
+    rankingClientes,
     reintentarSifen,
     descargarKudeVenta,
     obtenerQrSifenVenta,
@@ -27,6 +28,7 @@ router.use(autenticar);
 router.get('/reporte', permitirRolesOPermiso(['dueno', 'encargado'], 'ver_reportes'), asyncHandler(reporteVentas));
 // Ganancia por venta: muestra costos, igual que el Balance del mes es solo del dueno.
 router.get('/ganancia', permitirRoles('dueno'), asyncHandler(reporteGanancia));
+router.get('/ranking-clientes', permitirRoles('dueno'), asyncHandler(rankingClientes));
 // Sin permitirRoles: el alcance (todo vs. solo lo propio) se resuelve
 // adentro del controller, mismo criterio que listarRetirosDeTurno.
 router.get('/resumen-dia', asyncHandler(resumenDia));
