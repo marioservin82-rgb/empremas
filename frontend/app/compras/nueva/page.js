@@ -454,7 +454,15 @@ export default function NuevaCompra() {
 
   // A 2 decimales: con costos por unidad de un paquete (ej. 16.340 / 6) la suma
   // trae decimales de mas que no tienen sentido en guaranies.
-  const total = Math.round(carrito.reduce((acumulado, i) => acumulado + i.cantidad * i.precioUnitario, 0) * 100) / 100;
+  const sumaItems = Math.round(carrito.reduce((acumulado, i) => acumulado + i.cantidad * i.precioUnitario, 0) * 100) / 100;
+  // Compra cargada desde una factura electronica: si la suma difiere de lo que
+  // dice la factura por menos de 1 Gs (redondeo del costo por unidad), el total
+  // es exactamente el de la factura. El backend aplica la misma regla.
+  const totalFacturaAjustable =
+    importada && proveedor && proveedor.id === importada.proveedorId && Math.abs(sumaItems - Number(importada.total)) < 1
+      ? Number(importada.total)
+      : null;
+  const total = totalFacturaAjustable ?? sumaItems;
   const totalPagado = pagos.reduce((acumulado, p) => acumulado + Number(p.monto), 0);
   const restante = total - totalPagado;
 
@@ -509,6 +517,7 @@ export default function NuevaCompra() {
           pagos: tipoPago === "contado" ? pagos : [],
           // Solo si el proveedor sigue siendo el de la factura importada.
           cdc: importada && proveedor.id === importada.proveedorId ? importada.cdc : undefined,
+          totalFactura: totalFacturaAjustable ?? undefined,
           items: carrito.map((i) => ({
             productoId: i.productoId,
             cantidad: i.cantidad,

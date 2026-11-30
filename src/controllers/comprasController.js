@@ -183,6 +183,14 @@ export async function crearCompra(req, res) {
             // la suma queda con decimales de mas, y la columna es NUMERIC(14,2).
             total = Math.round(total * 100) / 100;
 
+            // Compra importada de una factura electronica: si la suma difiere del
+            // total de la factura por menos de 1 Gs (redondeo del costo por
+            // unidad), se registra el total exacto de la factura.
+            const totalFactura = Number(req.body.totalFactura);
+            if (cdc && totalFactura > 0 && Math.abs(total - totalFactura) < 1) {
+                total = Math.round(totalFactura * 100) / 100;
+            }
+
             if (tipoPago === 'contado') {
                 validarPagos(pagos, total);
             }
