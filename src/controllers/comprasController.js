@@ -76,6 +76,11 @@ function validarPagos(pagos, total) {
 export async function crearCompra(req, res) {
     const { empresaId, usuarioId, sucursalId } = req.usuario;
     const { proveedorId, tipoPago, pagos, items, numeroFactura, timbrado, fechaCompra } = req.body;
+    // CDC de la factura electronica de la que se importo la compra (opcional).
+    const cdc = req.body.cdc ? String(req.body.cdc).replace(/\s/g, '') : null;
+    if (cdc && !/^\d{44}$/.test(cdc)) {
+        return res.status(400).json({ error: 'El CDC de la factura tiene que tener 44 dígitos' });
+    }
 
     if (!proveedorId) {
         return res.status(400).json({ error: 'La compra necesita un proveedor' });
@@ -89,10 +94,21 @@ export async function crearCompra(req, res) {
 
     try {
         const compra = await transaccionDeEmpresa(empresaId, async (cliente) => {
+            if (cdc) {
+                const repetida = await cliente.query(
+                    `SELECT to_char(fecha_compra, 'DD/MM/YYYY') AS fecha FROM compras WHERE cdc = $1 AND anulada = false LIMIT 1`,
+                    [cdc]
+                );
+                if (repetida.rows[0]) {
+                    throw new ErrorNegocio(
+                        `Esa factura ya está cargada (compra del ${repetida.rows[0].fecha}). Si fue un error, anulá esa compra primero.`
+                    );
+                }
+            }
             let total = 0;
             const itemsCalculados = [];
 
-            for (const { productoId, cantidad, precioUnitario, precioContado, precioCredito, precioMayorista } of items) {
+            for (const { productoId, cantidad, precioUnitario, precioContado, precioCredito, precioMayorista, vinculos } of items) {
                 if (!(cantidad > 0) || !(precioUnitario >= 0)) {
                     throw new ErrorNegocio('Cada producto necesita una cantidad y un precio de costo válidos');
                 }
@@ -159,8 +175,13 @@ export async function crearCompra(req, res) {
                     precioContado,
                     precioCredito,
                     precioMayorista,
+                    vinculos,
                 });
             }
+
+            // A centavos: con un costo por unidad de un paquete (ej. 16.340 / 6)
+            // la suma queda con decimales de mas, y la columna es NUMERIC(14,2).
+            total = Math.round(total * 100) / 100;
 
             if (tipoPago === 'contado') {
                 validarPagos(pagos, total);
@@ -175,10 +196,10 @@ export async function crearCompra(req, res) {
             const proveedorNombre = proveedorResultado.rows[0].nombre;
 
             const compraInsertada = await cliente.query(
-                `INSERT INTO compras (empresa_id, proveedor_id, usuario_id, sucursal_id, tipo_pago, numero_factura, timbrado, fecha_compra, total, saldo_pendiente)
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, COALESCE($8, CURRENT_DATE), $9, $10)
+                `INSERT INTO compras (empresa_id, proveedor_id, usuario_id, sucursal_id, tipo_pago, numero_factura, timbrado, fecha_compra, total, saldo_pendiente, cdc)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, COALESCE($8, CURRENT_DATE), $9, $10, $11)
                  RETURNING id, creado_en, fecha_compra`,
-                [empresaId, proveedorId, usuarioId, sucursalId, tipoPago, numeroFactura || null, timbrado || null, fechaCompra || null, total, tipoPago === 'credito' ? total : 0]
+                [empresaId, proveedorId, usuarioId, sucursalId, tipoPago, numeroFactura || null, timbrado || null, fechaCompra || null, total, tipoPago === 'credito' ? total : 0, cdc]
             );
             const compraId = compraInsertada.rows[0].id;
 
@@ -238,6 +259,32 @@ export async function crearCompra(req, res) {
                      ON CONFLICT (producto_id, sucursal_id) DO UPDATE SET stock = producto_stock.stock + $4`,
                     [empresaId, item.productoId, sucursalId, item.cantidad]
                 );
+                // Compra importada de una factura electronica: se recuerda que ese
+                // codigo del proveedor es este producto y cuantas unidades trae cada
+                // paquete, para que la proxima factura se cargue sola.
+                const aRecordar = Array.isArray(item.vinculos) ? item.vinculos.slice(0, 20) : [];
+                for (const v of aRecordar) {
+                    const codigoProveedor = String(v?.codigoProveedor || '').trim();
+                    if (!codigoProveedor || !(Number(v.unidadesPorPaquete) > 0)) continue;
+                    await cliente.query(
+                        `INSERT INTO proveedor_productos
+                            (empresa_id, proveedor_id, producto_id, codigo_proveedor, descripcion_proveedor, unidades_por_paquete)
+                         VALUES ($1, $2, $3, $4, $5, $6)
+                         ON CONFLICT (empresa_id, proveedor_id, codigo_proveedor) DO UPDATE SET
+                            producto_id = EXCLUDED.producto_id,
+                            descripcion_proveedor = EXCLUDED.descripcion_proveedor,
+                            unidades_por_paquete = EXCLUDED.unidades_por_paquete,
+                            actualizado_en = now()`,
+                        [
+                            empresaId,
+                            proveedorId,
+                            item.productoId,
+                            codigoProveedor.slice(0, 80),
+                            v.descripcionProveedor ? String(v.descripcionProveedor).slice(0, 200) : null,
+                            Number(v.unidadesPorPaquete),
+                        ]
+                    );
+                }
             }
 
             return {

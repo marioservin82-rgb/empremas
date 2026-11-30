@@ -95,6 +95,18 @@ export function consultarDocumento(cdc) {
     return llamar('GET', `/v1/documentos/${cdc}`);
 }
 
+// Facturas RECIBIDAS (de proveedores), para cargar compras sin tipear.
+// Consulta el CDC en el SIFEN con el certificado de la empresa y devuelve
+// { encontrado, codigo, mensaje, factura } (ver factura-recibida.ts del conector).
+export function consultarFacturaRecibida(tenantId, cdc) {
+    return llamar('GET', `/v1/documentos-recibidos/${cdc}?tenantId=${encodeURIComponent(tenantId)}`);
+}
+
+// Lo mismo, leyendo el XML que mando el proveedor (no consulta al SIFEN).
+export function leerXmlFacturaRecibida(xml) {
+    return llamar('POST', '/v1/documentos-recibidos/xml', { xml });
+}
+
 // Emite una Nota de Remisión Electrónica. `remision` con la forma de
 // mapearRemisionAConector. Respuesta: { cdc, estado, protocoloAutorizacion, errores }.
 export function emitirRemision(tenantId, remision) {

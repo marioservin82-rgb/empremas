@@ -8,6 +8,7 @@ import { useDebounced } from "@/lib/useDebounced";
 import { avanzarConEnter } from "@/lib/avanzarConEnter";
 import CampoCantidad from "@/components/CampoCantidad";
 import SelectorCuenta from "@/components/SelectorCuenta";
+import ImportadorFactura from "./ImportadorFactura";
 import { useCuentasPago, nombreDeCuenta } from "@/lib/cuentasPago";
 
 const formatoGs = new Intl.NumberFormat("es-PY");
@@ -156,6 +157,9 @@ export default function NuevaCompra() {
   const [exito, setExito] = useState("");
   const [ultimaCompraId, setUltimaCompraId] = useState(null);
   const [enviando, setEnviando] = useState(false);
+
+  // Compra cargada desde una factura electronica del proveedor (ver ImportadorFactura).
+  const [importada, setImportada] = useState(null);
 
   const [margenHabilitado, setMargenHabilitado] = useState(false);
   const [recomendaciones, setRecomendaciones] = useState({});
@@ -375,6 +379,21 @@ export default function NuevaCompra() {
     if (margenHabilitado) cargarRecomendacion(p.id);
   }
 
+  // Recibe del importador el proveedor, los datos de la factura y las lineas ya
+  // convertidas a unidades; desde aca se edita todo como una compra normal.
+  function cargarDesdeFactura(r) {
+    setProveedor(r.proveedor);
+    setResultadosProveedor([]);
+    setFechaCompra(r.fechaCompra || hoyISO());
+    setTimbrado(r.timbrado);
+    setNumeroFactura(r.numeroFactura);
+    setCarrito(r.items);
+    setImportada({ ...r.resumen, cdc: r.cdc, proveedorId: r.proveedor.id });
+    setExito("");
+    setError("");
+    if (margenHabilitado) r.items.forEach((i) => cargarRecomendacion(i.productoId));
+  }
+
   function abrirProductoRapido() {
     setCreandoProductoRapido(true);
     setNuevoProductoNombre(busquedaProducto);
@@ -433,7 +452,9 @@ export default function NuevaCompra() {
     setCarrito((actual) => actual.filter((i) => i.productoId !== productoId));
   }
 
-  const total = carrito.reduce((acumulado, i) => acumulado + i.cantidad * i.precioUnitario, 0);
+  // A 2 decimales: con costos por unidad de un paquete (ej. 16.340 / 6) la suma
+  // trae decimales de mas que no tienen sentido en guaranies.
+  const total = Math.round(carrito.reduce((acumulado, i) => acumulado + i.cantidad * i.precioUnitario, 0) * 100) / 100;
   const totalPagado = pagos.reduce((acumulado, p) => acumulado + Number(p.monto), 0);
   const restante = total - totalPagado;
 
@@ -486,10 +507,13 @@ export default function NuevaCompra() {
           timbrado: timbrado || null,
           numeroFactura: numeroFactura || null,
           pagos: tipoPago === "contado" ? pagos : [],
+          // Solo si el proveedor sigue siendo el de la factura importada.
+          cdc: importada && proveedor.id === importada.proveedorId ? importada.cdc : undefined,
           items: carrito.map((i) => ({
             productoId: i.productoId,
             cantidad: i.cantidad,
             precioUnitario: i.precioUnitario,
+            vinculos: importada && proveedor.id === importada.proveedorId ? i.vinculos : undefined,
             precioContado: i.precioContado,
             precioCredito: i.precioCredito,
             precioMayorista: i.precioMayorista,
@@ -504,6 +528,7 @@ export default function NuevaCompra() {
       setFechaCompra(hoyISO());
       setTimbrado("");
       setNumeroFactura("");
+      setImportada(null);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -546,6 +571,26 @@ export default function NuevaCompra() {
             )}
           </div>
         )}
+
+        {importada && carrito.length > 0 && (
+          <div className="mb-4 rounded-xl bg-tint px-4 py-3 text-sm text-navy">
+            <p>
+              Cargada desde la factura <b>{importada.numero}</b> de {importada.emisor} ({importada.condicion === "credito" ? "a crédito" : "contado"}
+              ). La factura dice <b>Gs {formatoGs.format(importada.total)}</b>
+              {Math.abs(total - importada.total) > 1 ? (
+                <span className="font-semibold text-amber-700"> y acá suma Gs {formatoGs.format(total)}: revisá las cantidades y costos.</span>
+              ) : (
+                <span className="font-semibold text-emerald-700"> ✔ coincide.</span>
+              )}
+            </p>
+            <p className="mt-1 text-xs text-slate-500">
+              Revisá las cantidades y los precios de venta de abajo y confirmá. Los precios de venta están en modo{" "}
+              {importada.precios === "subir" ? "“subir manteniendo el margen”" : "“mantener mis precios”"}.
+            </p>
+          </div>
+        )}
+
+        {carrito.length === 0 && <ImportadorFactura onCargar={cargarDesdeFactura} />}
 
         {!proveedor ? (
           <div className="mb-4 rounded-2xl bg-white p-5 shadow shadow-slate-200">
@@ -807,6 +852,14 @@ export default function NuevaCompra() {
                           ✕
                         </button>
                       </div>
+
+                      {i.importado && (
+                        <p className="mb-3 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
+                          De la factura: {formatoGs.format(i.importado.cantidadFactura)} × Gs {formatoGs.format(i.importado.costoFactura)}
+                          {i.importado.unidadesPorPaquete !== 1 && <> · {formatoGs.format(i.importado.unidadesPorPaquete)} unidades por paquete</>}
+                          {i.importado.codigo && <> · cód. proveedor {i.importado.codigo}</>}
+                        </p>
+                      )}
 
                       {i.recienCreado && (
                         <p className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">

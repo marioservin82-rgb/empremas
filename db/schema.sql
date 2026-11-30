@@ -1084,6 +1084,9 @@ CREATE TABLE compras (
     -- FlexPDV) - no es obligatorio tener factura para cargar una compra.
     numero_factura  TEXT,
     timbrado        TEXT,
+    -- CDC de la factura electronica del proveedor (si la compra se importo del
+    -- SIFEN o de su XML). Unico entre las compras no anuladas: no se carga dos veces.
+    cdc             TEXT,
     -- Fecha real de la compra (puede cargarse dias despues); creado_en
     -- sigue siendo el momento en que se registro en el sistema.
     fecha_compra    DATE NOT NULL DEFAULT CURRENT_DATE,
@@ -1143,6 +1146,35 @@ CREATE POLICY compra_pagos_aislamiento ON compra_pagos
     USING (empresa_id = current_setting('app.empresa_actual', true)::uuid);
 
 CREATE POLICY compra_items_aislamiento ON compra_items
+    USING (empresa_id = current_setting('app.empresa_actual', true)::uuid);
+
+-- Importar facturas electronicas de proveedores (ver migracion-importar-factura-compras.sql).
+CREATE UNIQUE INDEX uq_compras_cdc
+    ON compras (empresa_id, cdc)
+    WHERE cdc IS NOT NULL AND anulada = false;
+
+CREATE TABLE proveedor_productos (
+    id                    UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    empresa_id            UUID NOT NULL REFERENCES empresas(id) ON DELETE CASCADE,
+    proveedor_id          UUID NOT NULL REFERENCES proveedores(id) ON DELETE CASCADE,
+    producto_id           UUID NOT NULL REFERENCES productos(id) ON DELETE CASCADE,
+    -- Codigo con el que el proveedor identifica el articulo (su codigo interno,
+    -- o el codigo de barras si no manda codigo interno).
+    codigo_proveedor      TEXT NOT NULL,
+    descripcion_proveedor TEXT,
+    -- Cuantas unidades de MI producto trae una unidad de la factura
+    -- (ej. 6 gaseosas por paquete). Si el proveedor factura por unidad = 1.
+    unidades_por_paquete  NUMERIC(14,3) NOT NULL DEFAULT 1 CHECK (unidades_por_paquete > 0),
+    actualizado_en        TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE (empresa_id, proveedor_id, codigo_proveedor)
+);
+
+CREATE INDEX idx_proveedor_productos_producto ON proveedor_productos (empresa_id, producto_id);
+
+ALTER TABLE proveedor_productos ENABLE ROW LEVEL SECURITY;
+ALTER TABLE proveedor_productos FORCE ROW LEVEL SECURITY;
+
+CREATE POLICY proveedor_productos_aislamiento ON proveedor_productos
     USING (empresa_id = current_setting('app.empresa_actual', true)::uuid);
 
 -- Pago a proveedor: reduce proveedores.saldo, permite pagos parciales
