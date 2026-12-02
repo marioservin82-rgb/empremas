@@ -1,0 +1,201 @@
+[
+ {
+  "nombre": "login",
+  "ruta": "/",
+  "sinSesion": true
+ },
+ {
+  "nombre": "panel",
+  "ruta": "/panel",
+  "ancho": 900,
+  "maxAlto": 3000
+ },
+ {
+  "nombre": "stock",
+  "ruta": "/stock",
+  "maxAlto": 1500,
+  "clip": [
+   0,
+   900
+  ]
+ },
+ {
+  "nombre": "stock-nuevo",
+  "ruta": "/stock/nuevo",
+  "maxAlto": 2200
+ },
+ {
+  "nombre": "vender",
+  "ruta": "/vender"
+ },
+ {
+  "nombre": "ventas",
+  "ruta": "/ventas",
+  "clip": [
+   0,
+   900
+  ]
+ },
+ {
+  "nombre": "venta-detalle",
+  "ruta": "/ventas/{venta}"
+ },
+ {
+  "nombre": "resumen-dia",
+  "ruta": "/ventas/resumen-dia",
+  "clip": [
+   0,
+   980
+  ]
+ },
+ {
+  "nombre": "caja",
+  "ruta": "/caja"
+ },
+ {
+  "nombre": "clientes",
+  "ruta": "/clientes",
+  "clip": [
+   0,
+   860
+  ]
+ },
+ {
+  "nombre": "clientes-nuevo",
+  "ruta": "/clientes/nuevo",
+  "maxAlto": 1700,
+  "clip": [
+   0,
+   1000
+  ]
+ },
+ {
+  "nombre": "cobro",
+  "ruta": "/clientes/{carlos}/cobro"
+ },
+ {
+  "nombre": "compras-nueva",
+  "ruta": "/compras/nueva"
+ },
+ {
+  "nombre": "proveedores",
+  "ruta": "/proveedores"
+ },
+ {
+  "nombre": "gastos",
+  "ruta": "/gastos"
+ },
+ {
+  "nombre": "gastos-nuevo",
+  "ruta": "/gastos/nuevo",
+  "maxAlto": 3000
+ },
+ {
+  "nombre": "gastos-por-pagar",
+  "ruta": "/gastos/por-pagar"
+ },
+ {
+  "nombre": "gastos-balance",
+  "ruta": "/gastos/balance",
+  "maxAlto": 3000
+ },
+ {
+  "nombre": "reporte-ventas",
+  "ruta": "/ventas/reporte"
+ },
+ {
+  "nombre": "ganancia",
+  "ruta": "/ventas/ganancia",
+  "maxAlto": 1500,
+  "clip": [
+   0,
+   900
+  ]
+ },
+ {
+  "nombre": "empleados",
+  "ruta": "/empleados"
+ },
+ {
+  "nombre": "cuentas",
+  "ruta": "/cuentas"
+ },
+ {
+  "nombre": "perfil-empresa",
+  "ruta": "/configuracion/perfil-empresa",
+  "maxAlto": 1700,
+  "clip": [
+   0,
+   900
+  ]
+ },
+ {
+  "nombre": "sifen",
+  "ruta": "/configuracion/sifen",
+  "maxAlto": 3000
+ },
+ {
+  "nombre": "vender-busqueda",
+  "ruta": "/vender",
+  "pre": "const sleep=ms=>new Promise(r=>setTimeout(r,ms));\nconst setv=(el,v)=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,v);el.dispatchEvent(new Event('input',{bubbles:true}));};\nconst clickTxt=(t)=>{const b=[...document.querySelectorAll('button')].find(x=>x.textContent.includes(t));if(b){b.click();return true}return false};(async()=>{const i=document.querySelector('input[placeholder^=\"Buscar producto\"]');setv(i,\"arroz\");i.form.requestSubmit();await sleep(1500);})()",
+  "espera2": 800
+ },
+ {
+  "nombre": "vender-listo",
+  "ruta": "/vender",
+  "pre": "const sleep=ms=>new Promise(r=>setTimeout(r,ms));\nconst setv=(el,v)=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,v);el.dispatchEvent(new Event('input',{bubbles:true}));};\nconst clickTxt=(t)=>{const b=[...document.querySelectorAll('button')].find(x=>x.textContent.includes(t));if(b){b.click();return true}return false};(async()=>{const i=document.querySelector('input[placeholder^=\"Buscar producto\"]');\nfor(const q of [['arroz','Arroz'],['aceite','Aceite'],['gaseosa','Gaseosa']]){setv(i,q[0]);i.form.requestSubmit();await sleep(1300);clickTxt(q[1]);await sleep(700);}\nclickTxt('Cobrar Gs');await sleep(1800);})()",
+  "espera2": 800,
+  "maxAlto": 1400
+ },
+ {
+  "nombre": "stock-nuevo-a",
+  "ruta": "/stock/nuevo",
+  "maxAlto": 2200,
+  "clip": [
+   0,
+   692
+  ]
+ },
+ {
+  "nombre": "stock-nuevo-b",
+  "ruta": "/stock/nuevo",
+  "maxAlto": 2200,
+  "clip": [
+   692,
+   "fin"
+  ]
+ },
+ {
+  "nombre": "carrito-a",
+  "ruta": "/vender",
+  "pre": "const sleep=ms=>new Promise(r=>setTimeout(r,ms));\nconst setv=(el,v)=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,v);el.dispatchEvent(new Event('input',{bubbles:true}));};\nconst clickTxt=(t)=>{const b=[...document.querySelectorAll('button')].find(x=>x.textContent.includes(t));if(b){b.click();return true}return false};(async()=>{const i=document.querySelector('input[placeholder^=\"Buscar producto\"]');\nfor(const q of [['arroz','Arroz'],['aceite','Aceite'],['gaseosa','Gaseosa']]){setv(i,q[0]);i.form.requestSubmit();await sleep(1300);clickTxt(q[1]);await sleep(700);}\n})()",
+  "espera2": 800,
+  "maxAlto": 3000,
+  "clip": [
+   0,
+   640
+  ]
+ },
+ {
+  "nombre": "carrito-b",
+  "ruta": "/vender",
+  "pre": "const sleep=ms=>new Promise(r=>setTimeout(r,ms));\nconst setv=(el,v)=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,v);el.dispatchEvent(new Event('input',{bubbles:true}));};\nconst clickTxt=(t)=>{const b=[...document.querySelectorAll('button')].find(x=>x.textContent.includes(t));if(b){b.click();return true}return false};(async()=>{const i=document.querySelector('input[placeholder^=\"Buscar producto\"]');\nfor(const q of [['arroz','Arroz'],['aceite','Aceite'],['gaseosa','Gaseosa']]){setv(i,q[0]);i.form.requestSubmit();await sleep(1300);clickTxt(q[1]);await sleep(700);}\n})()",
+  "espera2": 800,
+  "maxAlto": 3000,
+  "clip": [
+   640,
+   "fin"
+  ]
+ },
+ {
+  "nombre": "caja-abrir",
+  "ruta": "/caja",
+  "token": "alt"
+ },
+ {
+  "nombre": "caja-retiro",
+  "ruta": "/caja",
+  "pre": "const b=[...document.querySelectorAll('button')].find(x=>x.textContent.includes('Retiro de efectivo'));b&&b.click();",
+  "espera2": 900
+ }
+]
