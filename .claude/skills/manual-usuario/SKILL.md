@@ -23,6 +23,7 @@ El manual vive en `docs/EMPREMAS_Manual_de_Usuario.docx` (y su PDF). Se genera c
    - No inventar comportamiento: verificar en el código o en la pantalla antes de escribirlo (roles, PIN, límites de crédito, etc.).
    - Mario quiere el alcance "esencial para todo negocio"; los módulos por rubro (citas, mesas, mascotas, producción, reparaciones, membresías, sorteos) quedan para una guía aparte.
 5. **Generar**: `node gen-manual.cjs ../EMPREMAS_Manual_de_Usuario.docx` (primero `npm i` si falta `node_modules`).
+   `gen-manual.cjs` también escribe `src/ayuda/manual.md`: el mismo contenido en texto, que es lo que lee el **asistente de ayuda** (chat dentro de EMPREMAS, `src/controllers/ayudaController.js`). Ese archivo SÍ se versiona: al actualizar el manual hay que commitearlo, y recién con el deploy el asistente "se entera" de lo nuevo.
 6. **Revisar el resultado**: exportar a PDF con Word por COM en PowerShell (`Documents.Open` → `TablesOfContents.Item(1).Update()` → `SaveAs2(<pdf>, 17)`), y mirar páginas con `pymupdf` (`pip install pymupdf`; armar hojas de contacto de 8 páginas). Corregir cortes de imágenes y páginas vacías.
 7. **Entregar**: copiar el PDF a `docs/` y enviar el .docx y el PDF a Mario con `SendUserFile`. Subir la versión en la portada (`VERSION` en `gen-manual.cjs`).
 

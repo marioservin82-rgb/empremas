@@ -30,6 +30,7 @@ export async function autenticar(req, res, next) {
             const permitido =
                 ruta === '/api/libro-diario' ||
                 ruta.startsWith('/api/libro-diario/') ||
+                ruta === '/api/ayuda' ||
                 ruta === '/api/usuarios/yo' ||
                 ruta === '/api/usuarios/mi-password';
             if (!permitido) {

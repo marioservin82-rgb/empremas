@@ -29,19 +29,24 @@ function runs(text, base = {}) {
 const body = [];
 const numberings = [];
 let figN = 0;
+// Version en texto (Markdown) del mismo contenido: la usa el asistente de ayuda de EMPREMAS (src/ayuda/manual.md).
+const md = [];
+const mdAdd = (...lineas) => { md.push(...lineas); return false; };
 
-const p = (text, opts = {}) => body.push(new Paragraph({ children: runs(text, { size: 22 }), spacing: { after: 120, line: 300 }, ...opts }));
-const h1 = (text) => body.push(new Paragraph({ heading: HeadingLevel.HEADING_1, pageBreakBefore: true, children: [new TextRun({ text, font: FUENTE, bold: true, size: 36, color: NAVY })], spacing: { after: 200 }, border: { bottom: { style: BorderStyle.SINGLE, size: 12, color: ORANGE, space: 6 } } }));
-const h2 = (text) => body.push(new Paragraph({ heading: HeadingLevel.HEADING_2, keepNext: true, children: [new TextRun({ text, font: FUENTE, bold: true, size: 27, color: NAVY })], spacing: { before: 260, after: 100 } }));
-const h3 = (text) => body.push(new Paragraph({ keepNext: true, children: [new TextRun({ text, font: FUENTE, bold: true, size: 23, color: ORANGE })], spacing: { before: 160, after: 60 } }));
+const p = (text, opts = {}) => mdAdd(text, '') || body.push(new Paragraph({ children: runs(text, { size: 22 }), spacing: { after: 120, line: 300 }, ...opts }));
+const h1 = (text) => mdAdd('', '# ' + text, '') || body.push(new Paragraph({ heading: HeadingLevel.HEADING_1, pageBreakBefore: true, children: [new TextRun({ text, font: FUENTE, bold: true, size: 36, color: NAVY })], spacing: { after: 200 }, border: { bottom: { style: BorderStyle.SINGLE, size: 12, color: ORANGE, space: 6 } } }));
+const h2 = (text) => mdAdd('', '## ' + text, '') || body.push(new Paragraph({ heading: HeadingLevel.HEADING_2, keepNext: true, children: [new TextRun({ text, font: FUENTE, bold: true, size: 27, color: NAVY })], spacing: { before: 260, after: 100 } }));
+const h3 = (text) => mdAdd('', '### ' + text, '') || body.push(new Paragraph({ keepNext: true, children: [new TextRun({ text, font: FUENTE, bold: true, size: 23, color: ORANGE })], spacing: { before: 160, after: 60 } }));
 
-const bullets = (items) => items.forEach((t) => body.push(new Paragraph({ numbering: { reference: 'vinetas', level: 0 }, children: runs(t, { size: 22 }), spacing: { after: 60, line: 290 } })));
+const bullets = (items) => mdAdd(...items.map((t) => '- ' + t), '') || items.forEach((t) => body.push(new Paragraph({ numbering: { reference: 'vinetas', level: 0 }, children: runs(t, { size: 22 }), spacing: { after: 60, line: 290 } })));
 function steps(items) {
+  mdAdd(...items.map((t, i) => `${i + 1}. ${t}`), '');
   const ref = 'pasos' + numberings.length;
   numberings.push({ reference: ref, levels: [{ level: 0, format: LevelFormat.DECIMAL, text: '%1.', alignment: AlignmentType.LEFT, style: { paragraph: { indent: { left: 500, hanging: 360 } }, run: { bold: true, color: ORANGE, font: FUENTE } } }] });
   items.forEach((t) => body.push(new Paragraph({ numbering: { reference: ref, level: 0 }, children: runs(t, { size: 22 }), spacing: { after: 80, line: 290 } })));
 }
 function callout(tipo, text) {
+  mdAdd(`> **${{ tip: 'Consejo', ojo: 'Ojo', dueno: 'Solo dueño' }[tipo]}:** ${text}`, '');
   const cfg = { tip: ['Consejo', 'E8F5EC', '2E9E5B'], ojo: ['Ojo', 'FFF4E5', 'E08A00'], dueno: ['Solo dueño', 'E9EEF7', NAVY] }[tipo];
   const borde = (c, s = 4) => ({ style: BorderStyle.SINGLE, size: s, color: c });
   body.push(new Table({
@@ -499,5 +504,16 @@ const doc = new Document({
     children: body,
   }],
 });
+
+const RUTA_MD = process.argv[3] || path.join(__dirname, '..', '..', 'src', 'ayuda', 'manual.md');
+fs.mkdirSync(path.dirname(RUTA_MD), { recursive: true });
+const SALTO = String.fromCharCode(10);
+const textoMd = md.join(SALTO).split(SALTO).reduce((acc, linea) => {
+  if (linea === '' && acc[acc.length - 1] === '') return acc; // sin lineas en blanco repetidas
+  acc.push(linea);
+  return acc;
+}, []).join(SALTO).trim() + SALTO;
+fs.writeFileSync(RUTA_MD, textoMd);
+console.log('MD', RUTA_MD);
 
 Packer.toBuffer(doc).then((buf) => { fs.writeFileSync(OUT, buf); console.log('OK', OUT, (buf.length / 1024).toFixed(0) + ' KB', 'figuras:', figN); });

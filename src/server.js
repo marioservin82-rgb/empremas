@@ -38,6 +38,7 @@ import reparacionesRoutes from './routes/reparaciones.js';
 import anticiposRoutes from './routes/anticipos.js';
 import mascotasRoutes from './routes/mascotas.js';
 import internacionesRoutes from './routes/internaciones.js';
+import ayudaRoutes from './routes/ayuda.js';
 import { iniciarBarredorDocumentosElectronicos } from './jobs/barrerDocumentosElectronicos.js';
 
 const app = express();
@@ -88,6 +89,7 @@ app.use('/api/reparaciones', reparacionesRoutes);
 app.use('/api/anticipos', anticiposRoutes);
 app.use('/api/mascotas', mascotasRoutes);
 app.use('/api/internaciones', internacionesRoutes);
+app.use('/api/ayuda', ayudaRoutes);
 
 app.use((error, req, res, next) => {
     console.error(error);

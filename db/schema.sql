@@ -2554,3 +2554,18 @@ ALTER TABLE gastos ADD COLUMN fecha_pago DATE;
 ALTER TABLE gastos ADD COLUMN fecha_vencimiento DATE;
 ALTER TABLE gastos_recurrentes ADD COLUMN dia_vencimiento SMALLINT CHECK (dia_vencimiento IS NULL OR dia_vencimiento BETWEEN 1 AND 31);
 CREATE INDEX idx_gastos_empresa_estado ON gastos (empresa_id, estado) WHERE estado <> 'pagado';
+
+-- Asistente de ayuda (ver db/migracion-ayuda.sql)
+CREATE TABLE ayuda_consultas (
+    id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    empresa_id  UUID NOT NULL REFERENCES empresas(id) ON DELETE CASCADE,
+    usuario_id  UUID REFERENCES usuarios(id) ON DELETE SET NULL,
+    pregunta    TEXT NOT NULL,
+    resuelta    BOOLEAN,
+    creado_en   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX idx_ayuda_consultas_empresa_fecha ON ayuda_consultas (empresa_id, creado_en);
+ALTER TABLE ayuda_consultas ENABLE ROW LEVEL SECURITY;
+ALTER TABLE ayuda_consultas FORCE ROW LEVEL SECURITY;
+CREATE POLICY ayuda_consultas_aislamiento ON ayuda_consultas
+        USING (empresa_id = current_setting('app.empresa_actual', true)::uuid);
