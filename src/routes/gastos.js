@@ -15,6 +15,10 @@ import {
     actualizarPrestamo,
     pagarCuotaPrestamo,
     obtenerBalanceMensual,
+    listarPorPagar,
+    confirmarPagoGasto,
+    deshacerPagoGasto,
+    omitirPagoGasto,
 } from '../controllers/gastosController.js';
 import { registrarSalida, historialSalidas } from '../controllers/salidasStockController.js';
 
@@ -26,6 +30,11 @@ router.use(autenticar);
 router.use(permitirRoles('dueno'));
 
 router.get('/balance', asyncHandler(obtenerBalanceMensual));
+
+router.get('/por-pagar', asyncHandler(listarPorPagar));
+router.post('/:id/confirmar-pago', asyncHandler(confirmarPagoGasto));
+router.post('/:id/deshacer-pago', asyncHandler(deshacerPagoGasto));
+router.post('/:id/omitir', asyncHandler(omitirPagoGasto));
 
 router.get('/', asyncHandler(listarGastos));
 router.post('/', asyncHandler(crearGasto));

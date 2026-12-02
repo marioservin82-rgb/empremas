@@ -13,6 +13,13 @@ const opciones = [
     color: "bg-brand hover:bg-brand-light",
   },
   {
+    nombre: "Por pagar",
+    descripcion: "Luz, agua, internet… confirmá cada pago con el monto real",
+    href: "/gastos/por-pagar",
+    color: "bg-red-600 hover:bg-red-700",
+    porPagar: true,
+  },
+  {
     nombre: "Gastos",
     descripcion: "Ver y cargar gastos puntuales (servicios, personal, vehículo, equipos...)",
     href: "/gastos/nuevo",
@@ -20,7 +27,7 @@ const opciones = [
   },
   {
     nombre: "Gastos recurrentes",
-    descripcion: "Agua, luz, internet, software — se precargan solos cada mes",
+    descripcion: "Plantillas de lo que pagás todos los meses — aparecen en Por pagar con su monto estimado",
     href: "/gastos/recurrentes",
     color: "bg-brand hover:bg-brand-light",
   },
@@ -35,6 +42,7 @@ const opciones = [
 export default function Gastos() {
   const router = useRouter();
   const [listo, setListo] = useState(false);
+  const [pendientes, setPendientes] = useState(0);
 
   useEffect(() => {
     if (!localStorage.getItem("empremas_token")) {
@@ -44,7 +52,12 @@ export default function Gastos() {
     apiFetch("/api/usuarios/yo")
       .then((u) => {
         if (u.rol !== "dueno") router.push("/panel");
-        else setListo(true);
+        else {
+          setListo(true);
+          apiFetch("/api/gastos/por-pagar")
+            .then((d) => setPendientes(d.pendientes.length))
+            .catch(() => {});
+        }
       })
       .catch(() => router.push("/panel"));
   }, [router]);
@@ -68,7 +81,14 @@ export default function Gastos() {
               href={o.href}
               className={`rounded-2xl p-5 text-white shadow-lg transition ${o.color}`}
             >
-              <p className="text-lg font-bold">{o.nombre}</p>
+              <p className="text-lg font-bold">
+                {o.nombre}
+                {o.porPagar && pendientes > 0 && (
+                  <span className="ml-2 rounded-full bg-white px-2 py-0.5 text-xs font-bold text-red-600">
+                    {pendientes} {pendientes === 1 ? "pendiente" : "pendientes"}
+                  </span>
+                )}
+              </p>
               <p className="text-sm text-white/80">{o.descripcion}</p>
             </Link>
           ))}

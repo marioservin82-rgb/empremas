@@ -63,7 +63,7 @@ export async function obtenerRecomendacionMargen(req, res) {
     const gastosPorCategoria = await consultaDeEmpresa(
         empresaId,
         `SELECT COALESCE(SUM(monto), 0) AS total FROM gastos
-         WHERE categoria <> 'equipos_inversion' AND fecha_gasto >= CURRENT_DATE - $1::int`,
+         WHERE estado = 'pagado' AND categoria <> 'equipos_inversion' AND fecha_gasto >= CURRENT_DATE - $1::int`,
         [DIAS_VENTANA_FINANCIERA]
     );
     const consumoInternoYMerma = await consultaDeEmpresa(

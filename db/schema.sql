@@ -2546,3 +2546,11 @@ ALTER TABLE libro_cuentas ENABLE ROW LEVEL SECURITY;
 ALTER TABLE libro_cuentas FORCE ROW LEVEL SECURITY;
 CREATE POLICY libro_cuentas_aislamiento ON libro_cuentas
         USING (empresa_id = current_setting('app.empresa_actual', true)::uuid);
+
+-- Gastos fijos "por pagar" (ver db/migracion-gastos-por-pagar.sql)
+ALTER TABLE gastos ADD COLUMN estado TEXT NOT NULL DEFAULT 'pagado' CHECK (estado IN ('pendiente', 'pagado', 'omitido'));
+ALTER TABLE gastos ADD COLUMN monto_estimado NUMERIC(14,2);
+ALTER TABLE gastos ADD COLUMN fecha_pago DATE;
+ALTER TABLE gastos ADD COLUMN fecha_vencimiento DATE;
+ALTER TABLE gastos_recurrentes ADD COLUMN dia_vencimiento SMALLINT CHECK (dia_vencimiento IS NULL OR dia_vencimiento BETWEEN 1 AND 31);
+CREATE INDEX idx_gastos_empresa_estado ON gastos (empresa_id, estado) WHERE estado <> 'pagado';

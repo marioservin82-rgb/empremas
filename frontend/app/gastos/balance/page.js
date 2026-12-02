@@ -164,6 +164,22 @@ export default function BalanceMensual() {
                 </p>
               </div>
 
+              {balance.porPagar && balance.porPagar.cantidad > 0 && (
+                <Link
+                  href="/gastos/por-pagar"
+                  className="mb-4 block rounded-2xl border-2 border-dashed border-amber-300 bg-amber-50 p-4 text-sm text-amber-800 hover:bg-amber-100"
+                >
+                  <p className="font-bold">
+                    Faltan confirmar {balance.porPagar.cantidad} {balance.porPagar.cantidad === 1 ? "gasto fijo" : "gastos fijos"} (Gs{" "}
+                    {formatoGs.format(balance.porPagar.total)} estimado)
+                  </p>
+                  <p className="text-xs text-amber-700">
+                    Todavía no están en este resultado: cuentan recién cuando confirmás el pago con el monto real. Tocá para
+                    confirmarlos.
+                  </p>
+                </Link>
+              )}
+
               <div className="mb-4 rounded-2xl bg-white p-5 shadow shadow-slate-200">
                 <h2 className="mb-3 font-bold text-slate-800">Detalle</h2>
 

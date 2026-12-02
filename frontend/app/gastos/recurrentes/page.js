@@ -24,6 +24,7 @@ export default function GastosRecurrentes() {
   const [categoria, setCategoria] = useState("");
   const [descripcion, setDescripcion] = useState("");
   const [montoAproximado, setMontoAproximado] = useState("");
+  const [diaVencimiento, setDiaVencimiento] = useState("");
   const [plantillas, setPlantillas] = useState([]);
   const [error, setError] = useState("");
   const [guardando, setGuardando] = useState(false);
@@ -54,11 +55,17 @@ export default function GastosRecurrentes() {
     try {
       await apiFetch("/api/gastos/recurrentes", {
         method: "POST",
-        body: JSON.stringify({ categoria, descripcion, montoAproximado: Number(montoAproximado) }),
+        body: JSON.stringify({
+          categoria,
+          descripcion,
+          montoAproximado: Number(montoAproximado),
+          diaVencimiento: diaVencimiento ? Number(diaVencimiento) : undefined,
+        }),
       });
       setCategoria("");
       setDescripcion("");
       setMontoAproximado("");
+      setDiaVencimiento("");
       cargar();
     } catch (err) {
       setError(err.message);
@@ -91,7 +98,11 @@ export default function GastosRecurrentes() {
           </Link>
           <h1 className="text-2xl font-bold text-navy">Gastos recurrentes</h1>
           <p className="mt-1 text-sm text-slate-500">
-            Se precargan solos en el balance de cada mes — vos solo ajustás el monto si cambió.
+            Lo que pagás todos los meses. Cada mes aparece en{" "}
+            <Link href="/gastos/por-pagar" className="font-semibold text-navy underline">
+              Por pagar
+            </Link>{" "}
+            con este monto como estimado: cuando pagues, confirmás el monto real y cómo lo pagaste.
           </p>
         </div>
 
@@ -118,6 +129,9 @@ export default function GastosRecurrentes() {
           <label className={etiqueta}>Monto aproximado (Gs)</label>
           <input required type="number" min="1" value={montoAproximado} onChange={(e) => setMontoAproximado(e.target.value)} className={campo} placeholder="0" />
 
+          <label className={etiqueta}>Día de vencimiento (opcional)</label>
+          <input type="number" min="1" max="31" value={diaVencimiento} onChange={(e) => setDiaVencimiento(e.target.value)} className={campo} placeholder="Ej: 15" />
+
           {error && <p className="mb-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
 
           <button
@@ -143,7 +157,10 @@ export default function GastosRecurrentes() {
               >
                 <div>
                   <p className="font-semibold text-slate-800">{p.descripcion}</p>
-                  <p className="text-xs text-slate-400">{ETIQUETA_CATEGORIA[p.categoria]}</p>
+                  <p className="text-xs text-slate-400">
+                    {ETIQUETA_CATEGORIA[p.categoria]}
+                    {p.dia_vencimiento ? ` · vence el día ${p.dia_vencimiento}` : ""}
+                  </p>
                 </div>
                 <div className="flex items-center gap-3">
                   <span className="font-bold text-slate-800">Gs {formatoGs.format(p.monto_aproximado)}</span>

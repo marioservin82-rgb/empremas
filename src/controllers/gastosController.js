@@ -64,7 +64,9 @@ export async function listarGastos(req, res) {
     const { empresaId } = req.usuario;
     const { desde, hasta } = req.query;
 
-    const condiciones = [];
+    // Solo gastos efectivamente pagados: los pendientes viven en "Por pagar"
+    // y los omitidos no cuentan para nada.
+    const condiciones = [`estado = 'pagado'`];
     const valores = [];
     if (desde) {
         valores.push(desde);
@@ -177,6 +179,14 @@ export async function eliminarGasto(req, res) {
                     'Este gasto generó un retiro de caja en un turno que ya cerró — no se puede eliminar sin descuadrar ese cierre.'
                 );
             }
+            // Un gasto que nacio de una plantilla recurrente no se borra: si se
+            // borrara, la precarga lo volveria a crear al abrir el mes. Se
+            // marca "omitido" (no cuenta en ningun lado y no se regenera).
+            const omitido = await cliente.query(
+                `UPDATE gastos SET estado = 'omitido' WHERE id = $1 AND recurrente_id IS NOT NULL RETURNING id`,
+                [id]
+            );
+            if (omitido.rows[0]) return omitido.rows[0];
             const borrado = await cliente.query(`DELETE FROM gastos WHERE id = $1 RETURNING id`, [id]);
             return borrado.rows[0];
         });
@@ -208,7 +218,7 @@ export async function listarRecurrentes(req, res) {
 
 export async function crearRecurrente(req, res) {
     const { empresaId, usuarioId } = req.usuario;
-    const { categoria, descripcion, montoAproximado } = req.body;
+    const { categoria, descripcion, montoAproximado, diaVencimiento } = req.body;
 
     if (!validarCategoria(categoria)) {
         return res.status(400).json({ error: 'Categoría inválida' });
@@ -219,13 +229,17 @@ export async function crearRecurrente(req, res) {
     if (!(Number(montoAproximado) > 0)) {
         return res.status(400).json({ error: 'El monto debe ser mayor a cero' });
     }
+    const dia = diaVencimiento === undefined || diaVencimiento === null || diaVencimiento === '' ? null : Number(diaVencimiento);
+    if (dia !== null && !(Number.isInteger(dia) && dia >= 1 && dia <= 31)) {
+        return res.status(400).json({ error: 'El día de vencimiento debe estar entre 1 y 31' });
+    }
 
     const resultado = await consultaDeEmpresa(
         empresaId,
-        `INSERT INTO gastos_recurrentes (empresa_id, categoria, descripcion, monto_aproximado, usuario_id)
-         VALUES ($1, $2, $3, $4, $5)
+        `INSERT INTO gastos_recurrentes (empresa_id, categoria, descripcion, monto_aproximado, dia_vencimiento, usuario_id)
+         VALUES ($1, $2, $3, $4, $5, $6)
          RETURNING *`,
-        [empresaId, categoria, descripcion.trim(), montoAproximado, usuarioId]
+        [empresaId, categoria, descripcion.trim(), montoAproximado, dia, usuarioId]
     );
     res.status(201).json(resultado.rows[0]);
 }
@@ -233,10 +247,16 @@ export async function crearRecurrente(req, res) {
 export async function actualizarRecurrente(req, res) {
     const { empresaId } = req.usuario;
     const { id } = req.params;
-    const { categoria, descripcion, montoAproximado, activo } = req.body;
+    const { categoria, descripcion, montoAproximado, activo, diaVencimiento } = req.body;
 
     if (categoria !== undefined && !validarCategoria(categoria)) {
         return res.status(400).json({ error: 'Categoría inválida' });
+    }
+    // diaVencimiento: undefined = no tocar, null/'' = quitar, 1-31 = fijar.
+    const tocaDia = diaVencimiento !== undefined;
+    const dia = diaVencimiento === null || diaVencimiento === '' ? null : Number(diaVencimiento);
+    if (tocaDia && dia !== null && !(Number.isInteger(dia) && dia >= 1 && dia <= 31)) {
+        return res.status(400).json({ error: 'El día de vencimiento debe estar entre 1 y 31' });
     }
 
     const resultado = await consultaDeEmpresa(
@@ -245,10 +265,11 @@ export async function actualizarRecurrente(req, res) {
             categoria = COALESCE($2, categoria),
             descripcion = COALESCE($3, descripcion),
             monto_aproximado = COALESCE($4, monto_aproximado),
-            activo = COALESCE($5, activo)
+            activo = COALESCE($5, activo),
+            dia_vencimiento = CASE WHEN $6::boolean THEN $7::smallint ELSE dia_vencimiento END
          WHERE id = $1
          RETURNING *`,
-        [id, categoria, descripcion, montoAproximado, activo]
+        [id, categoria, descripcion, montoAproximado, activo, tocaDia, dia]
     );
     if (!resultado.rows[0]) {
         return res.status(404).json({ error: 'Gasto recurrente no encontrado' });
@@ -367,28 +388,7 @@ export async function obtenerBalanceMensual(req, res) {
         : rangoDelMes(req.query.mes);
 
     if (!rangoPersonalizado) {
-    await transaccionDeEmpresa(empresaId, async (cliente) => {
-        // Precarga perezosa: cada plantilla activa que todavia no tenga un
-        // gasto generado para este mes, se crea ahora con el monto
-        // aproximado (el dueno lo puede editar despues sin afectar la
-        // plantilla).
-        const plantillas = await cliente.query(
-            `SELECT gr.* FROM gastos_recurrentes gr WHERE gr.activo = true
-             AND NOT EXISTS (
-                 SELECT 1 FROM gastos g
-                 WHERE g.recurrente_id = gr.id
-                 AND g.fecha_gasto >= $1::date AND g.fecha_gasto <= $2::date
-             )`,
-            [desde, hasta]
-        );
-        for (const plantilla of plantillas.rows) {
-            await cliente.query(
-                `INSERT INTO gastos (empresa_id, categoria, descripcion, monto, fecha_gasto, recurrente_id, usuario_id)
-                 VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-                [empresaId, plantilla.categoria, plantilla.descripcion, plantilla.monto_aproximado, desde, plantilla.id, usuarioId]
-            );
-        }
-    });
+        await precargarRecurrentes(empresaId, usuarioId, desde, hasta);
     }
 
     const whereFecha = (columna) => `${columna} >= $1::date AND ${columna} < ($2::date + INTERVAL '1 day')`;
@@ -405,7 +405,16 @@ export async function obtenerBalanceMensual(req, res) {
     );
     const gastosPorCategoria = await consultaDeEmpresa(
         empresaId,
-        `SELECT categoria, COALESCE(SUM(monto), 0) AS total FROM gastos WHERE ${whereFecha('fecha_gasto')} GROUP BY categoria`,
+        `SELECT categoria, COALESCE(SUM(monto), 0) AS total FROM gastos
+         WHERE estado = 'pagado' AND ${whereFecha('fecha_gasto')} GROUP BY categoria`,
+        [desde, hasta]
+    );
+    // Gastos fijos del periodo que todavia no se confirmaron: no cuentan en el
+    // resultado, se muestran aparte como "por pagar" (monto estimado).
+    const porPagar = await consultaDeEmpresa(
+        empresaId,
+        `SELECT COUNT(*)::int AS cantidad, COALESCE(SUM(monto), 0) AS total FROM gastos
+         WHERE estado = 'pendiente' AND ${whereFecha('fecha_gasto')}`,
         [desde, hasta]
     );
     // Costo de lo efectivamente vendido en el periodo (a costo promedio
@@ -526,5 +535,174 @@ export async function obtenerBalanceMensual(req, res) {
         retirosPersonales,
         retirosARevisar,
         pagoProveedorYaEnCosto: pagoProveedorConCompra,
+        porPagar: { cantidad: porPagar.rows[0].cantidad, total: Number(porPagar.rows[0].total) },
     });
+}
+
+// ---------------------------------------------------------------------
+// Gastos fijos "por pagar": precarga + confirmacion de pago y monto real
+// ---------------------------------------------------------------------
+
+// Precarga perezosa (no hay scheduler): cada plantilla activa que todavia no
+// tenga un gasto generado para el mes [desde, hasta] se crea como PENDIENTE,
+// con el monto aproximado como estimado y sin forma de pago. No cuenta en el
+// balance hasta que el dueno confirma el pago con el monto real. No se genera
+// para meses futuros ni anteriores a la creacion de la plantilla.
+async function precargarRecurrentes(empresaId, usuarioId, desde, hasta) {
+    await transaccionDeEmpresa(empresaId, async (cliente) => {
+        await cliente.query(
+            `INSERT INTO gastos
+                (empresa_id, categoria, descripcion, monto, monto_estimado, fecha_gasto, fecha_vencimiento,
+                 recurrente_id, usuario_id, estado)
+             SELECT gr.empresa_id, gr.categoria, gr.descripcion, gr.monto_aproximado, gr.monto_aproximado, $1::date,
+                    CASE WHEN gr.dia_vencimiento IS NULL THEN NULL
+                         ELSE $1::date + (LEAST(gr.dia_vencimiento,
+                              EXTRACT(day FROM (date_trunc('month', $1::date) + INTERVAL '1 month - 1 day'))::int) - 1)
+                    END,
+                    gr.id, $3::uuid, 'pendiente'
+               FROM gastos_recurrentes gr
+              WHERE gr.activo = true
+                AND gr.creado_en::date <= $2::date
+                AND $1::date <= CURRENT_DATE
+                AND NOT EXISTS (
+                    SELECT 1 FROM gastos g
+                     WHERE g.recurrente_id = gr.id
+                       AND g.fecha_gasto >= $1::date AND g.fecha_gasto <= $2::date
+                )`,
+            [desde, hasta, usuarioId]
+        );
+    });
+}
+
+export async function listarPorPagar(req, res) {
+    const { empresaId, usuarioId } = req.usuario;
+    const { desde, hasta } = rangoDelMes();
+    await precargarRecurrentes(empresaId, usuarioId, desde, hasta);
+
+    const pendientes = await consultaDeEmpresa(
+        empresaId,
+        `SELECT * FROM gastos WHERE estado = 'pendiente'
+          ORDER BY fecha_vencimiento NULLS LAST, fecha_gasto, descripcion`,
+        []
+    );
+    // Gastos fijos del mes ya pagados: los que no tienen datos de pago son los
+    // precargados antes de esta funcion (se cuentan en el balance, pero sin
+    // forma de pago ni monto confirmado) y se pueden completar.
+    const delMes = await consultaDeEmpresa(
+        empresaId,
+        `SELECT * FROM gastos
+          WHERE estado = 'pagado' AND recurrente_id IS NOT NULL
+            AND fecha_gasto >= $1::date AND fecha_gasto <= $2::date
+          ORDER BY descripcion`,
+        [desde, hasta]
+    );
+    res.json({
+        pendientes: pendientes.rows,
+        sinDatos: delMes.rows.filter((g) => !g.forma_pago),
+        confirmados: delMes.rows.filter((g) => g.forma_pago),
+    });
+}
+
+export async function confirmarPagoGasto(req, res) {
+    const { empresaId, usuarioId } = req.usuario;
+    const { id } = req.params;
+    const { monto, fechaPago, formaPago, origen, cuentaId: cuentaIdBody, nroOperacion: nroOperacionBody } = req.body;
+
+    if (!(Number(monto) > 0)) {
+        return res.status(400).json({ error: 'Poné el monto real que pagaste' });
+    }
+    if (!FORMAS_PAGO_VALIDAS.includes(formaPago)) {
+        return res.status(400).json({ error: 'Indicá cómo se pagó' });
+    }
+    const origenFinal = formaPago === 'efectivo' && origen === 'caja' ? 'caja' : formaPago === 'efectivo' ? 'administracion' : null;
+
+    try {
+        const gasto = await transaccionDeEmpresa(empresaId, async (cliente) => {
+            const actual = await cliente.query(`SELECT * FROM gastos WHERE id = $1 FOR UPDATE`, [id]);
+            const g = actual.rows[0];
+            if (!g) throw new ErrorNegocio('Gasto no encontrado');
+            // Se puede confirmar uno pendiente o completar uno precargado
+            // antes de existir este flujo (pagado, de plantilla, sin datos).
+            const completaViejo = g.estado === 'pagado' && g.recurrente_id && !g.forma_pago;
+            if (g.estado !== 'pendiente' && !completaViejo) {
+                throw new ErrorNegocio('Este gasto ya fue confirmado u omitido');
+            }
+            const ctxCuentas = await contextoCuentas(cliente.query.bind(cliente));
+            const { cuentaId, nroOperacion } = cuentaDePago(ctxCuentas, formaPago, cuentaIdBody, nroOperacionBody);
+            const actualizado = await cliente.query(
+                `UPDATE gastos SET
+                    estado = 'pagado', monto = $2, monto_estimado = COALESCE(monto_estimado, monto),
+                    fecha_pago = COALESCE($3::date, CURRENT_DATE),
+                    forma_pago = $4, origen = $5, cuenta_id = $6, nro_operacion = $7
+                  WHERE id = $1 RETURNING *`,
+                [id, monto, fechaPago || null, formaPago, origenFinal, cuentaId, nroOperacion]
+            );
+            const confirmado = actualizado.rows[0];
+            if (origenFinal === 'caja') {
+                await generarRetiroPorGasto(cliente, {
+                    empresaId,
+                    usuarioId,
+                    gastoId: confirmado.id,
+                    descripcion: confirmado.descripcion,
+                    monto: confirmado.monto,
+                });
+            }
+            return confirmado;
+        });
+        res.json(gasto);
+    } catch (error) {
+        if (error instanceof ErrorNegocio) {
+            return res.status(400).json({ error: error.message });
+        }
+        throw error;
+    }
+}
+
+// Deshace una confirmacion (se confirmo con un dato mal): vuelve a pendiente
+// con el monto estimado y revierte el retiro de caja si el turno sigue abierto.
+export async function deshacerPagoGasto(req, res) {
+    const { empresaId } = req.usuario;
+    const { id } = req.params;
+    try {
+        const gasto = await transaccionDeEmpresa(empresaId, async (cliente) => {
+            const actual = await cliente.query(`SELECT * FROM gastos WHERE id = $1 FOR UPDATE`, [id]);
+            const g = actual.rows[0];
+            if (!g || !g.recurrente_id || g.estado !== 'pagado') {
+                throw new ErrorNegocio('Este gasto no se puede volver a "por pagar"');
+            }
+            const bloqueado = await revertirRetiroPorGasto(cliente, id);
+            if (bloqueado) {
+                throw new ErrorNegocio(
+                    'Este pago salió de una caja que ya cerró — no se puede deshacer sin descuadrar ese cierre.'
+                );
+            }
+            const r = await cliente.query(
+                `UPDATE gastos SET estado = 'pendiente', monto = COALESCE(monto_estimado, monto),
+                        forma_pago = NULL, origen = NULL, cuenta_id = NULL, nro_operacion = NULL, fecha_pago = NULL
+                  WHERE id = $1 RETURNING *`,
+                [id]
+            );
+            return r.rows[0];
+        });
+        res.json(gasto);
+    } catch (error) {
+        if (error instanceof ErrorNegocio) {
+            return res.status(400).json({ error: error.message });
+        }
+        throw error;
+    }
+}
+
+// "Este mes no llegó / no se paga": el pendiente deja de aparecer y no cuenta.
+export async function omitirPagoGasto(req, res) {
+    const { empresaId } = req.usuario;
+    const resultado = await consultaDeEmpresa(
+        empresaId,
+        `UPDATE gastos SET estado = 'omitido' WHERE id = $1 AND estado = 'pendiente' RETURNING id`,
+        [req.params.id]
+    );
+    if (!resultado.rows[0]) {
+        return res.status(404).json({ error: 'No hay un gasto pendiente con ese id' });
+    }
+    res.json({ ok: true });
 }

@@ -158,10 +158,10 @@ export async function movimientosDeCuentas(req, res) {
              WHERE pp.forma_pago = 'transferencia'
             UNION ALL
             SELECT 'salida', 'Gasto - ' || COALESCE(g.descripcion, 'sin detalle'),
-                   g.fecha_gasto, g.creado_en,
+                   COALESCE(g.fecha_pago, g.fecha_gasto), g.creado_en,
                    g.cuenta_id, g.nro_operacion, g.monto
               FROM gastos g
-             WHERE g.forma_pago = 'transferencia'
+             WHERE g.forma_pago = 'transferencia' AND g.estado = 'pagado'
         )
         SELECT m.sentido, m.concepto, m.fecha, m.cuenta_id, m.nro_operacion, m.monto,
                cb.nombre AS cuenta_nombre, cb.banco AS cuenta_banco
