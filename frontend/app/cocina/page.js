@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { apiFetch } from "@/lib/api";
+import { formatoCantidad } from "@/lib/cantidad";
 
 function tiempoDesde(fecha) {
   const minutos = Math.floor((Date.now() - new Date(fecha).getTime()) / 60000);
@@ -84,7 +85,7 @@ export default function Cocina() {
                     <div key={i.id} className="flex items-center justify-between gap-3 py-2">
                       <div>
                         <p className="font-semibold text-slate-800">
-                          {i.cantidad} × {i.producto_nombre}
+                          {formatoCantidad(i.cantidad)} × {i.producto_nombre}
                         </p>
                         {i.nota && <p className="text-xs text-slate-400">{i.nota}</p>}
                         <p className="text-xs text-slate-400">{tiempoDesde(i.creado_en)}</p>

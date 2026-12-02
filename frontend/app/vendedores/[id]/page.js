@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter, useParams } from "next/navigation";
 import Link from "next/link";
 import { apiFetch } from "@/lib/api";
+import { formatoCantidad } from "@/lib/cantidad";
 
 const formatoGs = new Intl.NumberFormat("es-PY");
 
@@ -96,7 +97,7 @@ export default function DetalleVendedor() {
                   <div key={indice} className="flex items-center justify-between py-2 text-sm">
                     <div>
                       <p className="font-semibold text-slate-800">
-                        {it.cantidad} × {it.producto_nombre}
+                        {formatoCantidad(it.cantidad)} × {it.producto_nombre}
                       </p>
                       <p className="text-slate-400">
                         {new Date(it.creado_en).toLocaleDateString("es-PY")}

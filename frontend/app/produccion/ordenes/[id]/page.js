@@ -6,6 +6,7 @@ import Link from "next/link";
 import { apiFetch } from "@/lib/api";
 import { avanzarConEnter } from "@/lib/avanzarConEnter";
 import CampoCantidad from "@/components/CampoCantidad";
+import { formatoCantidad } from "@/lib/cantidad";
 
 const formatoGs = new Intl.NumberFormat("es-PY");
 
@@ -160,7 +161,7 @@ export default function DetalleOrdenProduccion() {
               {clasificacion.map((c) => (
                 <div key={c.categoria_calidad_id} className="flex items-center justify-between py-2 text-sm">
                   <span className="text-slate-700">{c.categoria_nombre}</span>
-                  <span className="font-semibold text-slate-800">{c.cantidad}</span>
+                  <span className="font-semibold text-slate-800">{formatoCantidad(c.cantidad)}</span>
                 </div>
               ))}
             </div>

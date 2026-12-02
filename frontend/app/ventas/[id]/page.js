@@ -8,6 +8,7 @@ import { linkWhatsapp } from "@/lib/whatsapp";
 import Recibo from "@/app/vender/Recibo";
 import BuscadorCiudad from "@/app/documentos/BuscadorCiudad";
 import SelectorTransporte from "@/app/documentos/remision/SelectorTransporte";
+import { formatoCantidad } from "@/lib/cantidad";
 
 const formatoGs = new Intl.NumberFormat("es-PY");
 
@@ -632,7 +633,7 @@ function NotasDeFactura({ ventaId, items, totalFactura }) {
               {items.map((i) => (
                 <div key={i.productoId} className="flex items-center gap-2 text-sm">
                   <span className="flex-1 text-slate-700">
-                    {i.nombre} <span className="text-slate-400">(vendido: {i.cantidad})</span>
+                    {i.nombre} <span className="text-slate-400">(vendido: {formatoCantidad(i.cantidad)})</span>
                   </span>
                   <input
                     type="number"

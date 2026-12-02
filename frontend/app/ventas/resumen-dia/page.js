@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { apiFetch } from "@/lib/api";
+import { formatoCantidad } from "@/lib/cantidad";
 
 const formatoGs = new Intl.NumberFormat("es-PY");
 
@@ -224,7 +225,7 @@ export default function ResumenDia() {
                       <span className="font-bold text-navy">Gs {formatoGs.format(v.total)}</span>
                     </div>
                     <p className="text-slate-500">
-                      {v.items.map((it) => `${it.producto_nombre} ×${it.cantidad}`).join(", ")}
+                      {v.items.map((it) => `${it.producto_nombre} ×${formatoCantidad(it.cantidad)}`).join(", ")}
                     </p>
                     <div className="mt-1 flex flex-wrap items-center gap-x-3 text-xs text-slate-400">
                       <span>{ETIQUETA_TIPO_PAGO[v.tipo_pago]}</span>

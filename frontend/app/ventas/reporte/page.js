@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { apiFetch } from "@/lib/api";
+import { formatoCantidad } from "@/lib/cantidad";
 
 const formatoGs = new Intl.NumberFormat("es-PY");
 
@@ -171,7 +172,7 @@ export default function ReporteVentas() {
                     <div key={i} className="flex items-center justify-between py-2 text-sm">
                       <span className="text-slate-700">{p.nombre}</span>
                       <div className="text-right">
-                        <span className="font-semibold text-slate-800">{p.cantidad_vendida}</span>
+                        <span className="font-semibold text-slate-800">{formatoCantidad(p.cantidad_vendida)}</span>
                         <span className="ml-2 text-slate-400">Gs {formatoGs.format(p.total_vendido)}</span>
                       </div>
                     </div>

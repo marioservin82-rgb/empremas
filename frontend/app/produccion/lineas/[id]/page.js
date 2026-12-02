@@ -6,6 +6,7 @@ import Link from "next/link";
 import { apiFetch } from "@/lib/api";
 import { useDebounced } from "@/lib/useDebounced";
 import CampoCantidad from "@/components/CampoCantidad";
+import { formatoCantidad } from "@/lib/cantidad";
 
 export default function DetalleLineaProduccion() {
   const router = useRouter();
@@ -181,7 +182,7 @@ export default function DetalleLineaProduccion() {
               {receta.map((r) => (
                 <div key={r.id} className="flex items-center justify-between rounded-xl border border-slate-200 p-3">
                   <span className="font-semibold text-slate-800">
-                    {r.cantidad} {r.unidad_medida} de {r.insumo_nombre}
+                    {formatoCantidad(r.cantidad)} {r.unidad_medida} de {r.insumo_nombre}
                   </span>
                   <button onClick={() => quitarReceta(r.id)} className="text-red-500 hover:text-red-700">
                     ✕ Quitar

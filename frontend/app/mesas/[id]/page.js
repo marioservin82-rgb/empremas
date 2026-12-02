@@ -10,6 +10,7 @@ import { redondearGs } from "@/lib/redondeo";
 import CampoCantidad from "@/components/CampoCantidad";
 import SelectorCuenta from "@/components/SelectorCuenta";
 import { useCuentasPago } from "@/lib/cuentasPago";
+import { formatoCantidad } from "@/lib/cantidad";
 
 const formatoGs = new Intl.NumberFormat("es-PY");
 
@@ -468,7 +469,7 @@ export default function DetalleMesa() {
                     <div key={i.id} className="flex items-center justify-between py-2 text-sm">
                       <div>
                         <span className="font-semibold text-slate-700">
-                          {i.cantidad} × {i.producto_nombre}
+                          {formatoCantidad(i.cantidad)} × {i.producto_nombre}
                         </span>
                         {i.nota && <span className="ml-2 text-xs text-slate-400">({i.nota})</span>}
                         <span
