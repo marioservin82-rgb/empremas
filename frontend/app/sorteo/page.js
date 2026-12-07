@@ -116,8 +116,17 @@ export default function SorteoPagina() {
     try {
       if (activo) {
         const b = cuerpo();
-        // El monto no se puede cambiar una vez emitido el primer cupon.
-        if (resumen && resumen.cuponesValidos + resumen.cuponesAnulados > 0) delete b.montoPorCupon;
+        const yaHayCupones = resumen && resumen.cuponesValidos + resumen.cuponesAnulados > 0;
+        if (yaHayCupones && Number(b.montoPorCupon) !== activo.montoPorCupon) {
+          if (
+            !window.confirm(
+              `Vas a cambiar el monto por cupón de Gs ${formatoGs.format(activo.montoPorCupon)} a Gs ${formatoGs.format(b.montoPorCupon)}.\n\nVale desde la próxima venta. Los cupones ya emitidos no cambian y lo que cada cliente lleva acumulado se conserva.\n\n¿Confirmás?`
+            )
+          ) {
+            setGuardando(false);
+            return;
+          }
+        }
         await apiFetch(`/api/sorteos/${activo.id}`, { method: "PATCH", body: JSON.stringify(b) });
         setAviso("Cambios guardados.");
       } else {
@@ -199,11 +208,15 @@ export default function SorteoPagina() {
             min="1"
             value={form.montoPorCupon}
             onChange={actualizar("montoPorCupon")}
-            disabled={!esDueno || hayEmitidos}
+            disabled={!esDueno}
             className={campo}
             required
           />
-          {hayEmitidos && <p className="mt-1 text-xs text-slate-400">Ya se emitieron cupones: el monto no se puede cambiar.</p>}
+          {hayEmitidos && (
+            <p className="mt-1 text-xs text-slate-400">
+              Si lo cambiás, vale desde la próxima venta: los cupones ya emitidos no cambian y lo acumulado por cada cliente se conserva.
+            </p>
+          )}
 
           <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
             <div>

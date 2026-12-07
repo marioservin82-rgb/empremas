@@ -2405,6 +2405,10 @@ CREATE POLICY sorteo_clientes_aislamiento ON sorteo_clientes
 -- dado ningun cupon todavia), para poder devolver el sobrante al anularlas.
 ALTER TABLE ventas ADD COLUMN sorteo_id UUID REFERENCES sorteos(id);
 
+-- El monto por cupon es editable: cada cupon guarda el monto con el que se
+-- emitio (NULL en los viejos, que se completan al cambiar el monto).
+ALTER TABLE sorteo_cupones ADD COLUMN monto_por_cupon NUMERIC(14,2);
+
 -- Presupuesto: forma de pago y observacion (se imprimen en el presupuesto).
 ALTER TABLE presupuestos ADD COLUMN forma_pago TEXT;
 ALTER TABLE presupuestos ADD COLUMN observacion TEXT;

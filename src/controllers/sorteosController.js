@@ -1,4 +1,5 @@
 import pool, { consultaDeEmpresa } from '../config/db.js';
+import { celularNormalizado } from '../utils/celularNormalizado.js';
 
 // Modulo "sorteo con cupones" (lo habilita EMPREMAS por empresa, columna
 // empresas.sorteos_habilitado). Las tablas tienen RLS: siempre consultaDeEmpresa.
@@ -71,7 +72,28 @@ export async function sorteoActual(req, res) {
         );
         pendiente = Number(c.rows[0]?.monto_pendiente || 0);
     }
-    res.json({ habilitado: true, sorteo: sorteoParaFront(fila), pendiente });
+
+    // Busqueda por celular (el cajero identifica al cliente sin elegirlo de la
+    // lista): mismo criterio que al cerrar la venta - ultimos 9 digitos.
+    let participante;
+    const celular = celularNormalizado(req.query.celular);
+    if (celular) {
+        const c = await consultaDeEmpresa(
+            empresaId,
+            `SELECT c.id, c.nombre, c.celular, COALESCE(sc.monto_pendiente, 0) AS monto_pendiente
+               FROM clientes c
+               LEFT JOIN sorteo_clientes sc ON sc.cliente_id = c.id AND sc.sorteo_id = $2
+              WHERE c.activo = true AND c.es_generico = false
+                AND right(regexp_replace(c.celular, '\\D', '', 'g'), 9) = right($1, 9)
+              ORDER BY c.creado_en DESC LIMIT 1`,
+            [celular, fila.id]
+        );
+        const f = c.rows[0];
+        participante = f
+            ? { existe: true, id: f.id, nombre: f.nombre, celular: f.celular, pendiente: Number(f.monto_pendiente) }
+            : { existe: false, celular, pendiente: 0 };
+    }
+    res.json({ habilitado: true, sorteo: sorteoParaFront(fila), pendiente, participante });
 }
 
 // GET /api/sorteos  (dueno/encargado): todas las campañas, la activa primero.
@@ -145,8 +167,6 @@ export async function crearSorteo(req, res) {
 }
 
 // PATCH /api/sorteos/:id  (dueno): editar o cerrar ({ activo: false }).
-// El monto por cupon no se cambia una vez emitido el primer cupon: cambiaria
-// las reglas a mitad de camino.
 export async function actualizarSorteo(req, res) {
     const { empresaId } = req.usuario;
     const { id } = req.params;
@@ -156,11 +176,18 @@ export async function actualizarSorteo(req, res) {
     const actual = await consultaDeEmpresa(empresaId, `SELECT id, activo FROM sorteos WHERE id = $1`, [id]);
     if (!actual.rows[0]) return res.status(404).json({ error: 'Sorteo no encontrado' });
 
+    // El monto se puede cambiar aunque ya haya cupones: vale desde la proxima
+    // venta y lo acumulado por cada cliente se conserva. Antes de cambiarlo, los
+    // cupones que no recuerdan su monto (emitidos antes de esta mejora) lo
+    // guardan, para devolver bien el sobrante si despues se anula una venta.
     if (datos.montoPorCupon !== undefined) {
-        const emitidos = await consultaDeEmpresa(empresaId, `SELECT 1 FROM sorteo_cupones WHERE sorteo_id = $1 LIMIT 1`, [id]);
-        if (emitidos.rows.length > 0) {
-            return res.status(400).json({ error: 'Ya se emitieron cupones: el monto por cupón no se puede cambiar' });
-        }
+        await consultaDeEmpresa(
+            empresaId,
+            `UPDATE sorteo_cupones c SET monto_por_cupon = s.monto_por_cupon
+               FROM sorteos s
+              WHERE s.id = c.sorteo_id AND c.sorteo_id = $1 AND c.monto_por_cupon IS NULL`,
+            [id]
+        );
     }
     const { activo } = req.body;
     if (activo === true && !actual.rows[0].activo) {

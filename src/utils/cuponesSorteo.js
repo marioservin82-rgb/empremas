@@ -47,7 +47,7 @@ export async function clienteParaSorteo(client, empresaId, clienteId, datos) {
     const existente = await client.query(
         `SELECT id, nombre, celular FROM clientes
           WHERE activo = true AND es_generico = false
-            AND right(regexp_replace(celular, '\D', '', 'g'), 9) = right($1, 9)
+            AND right(regexp_replace(celular, '\\D', '', 'g'), 9) = right($1, 9)
           ORDER BY creado_en DESC LIMIT 1`,
         [celular]
     );
@@ -107,9 +107,9 @@ export async function emitirCuponesDeVenta(client, { empresaId, sorteo, ventaId,
     for (let i = 0; i < cantidad; i++) {
         const numero = primero + i;
         await client.query(
-            `INSERT INTO sorteo_cupones (empresa_id, sorteo_id, numero, venta_id, cliente_id, cliente_nombre, cliente_celular)
-             VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-            [empresaId, sorteo.id, numero, ventaId, cliente.id, cliente.nombre, cliente.celular]
+            `INSERT INTO sorteo_cupones (empresa_id, sorteo_id, numero, venta_id, cliente_id, cliente_nombre, cliente_celular, monto_por_cupon)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+            [empresaId, sorteo.id, numero, ventaId, cliente.id, cliente.nombre, cliente.celular, sorteo.monto_por_cupon]
         );
         cupones.push({ numero, clienteNombre: cliente.nombre, clienteCelular: cliente.celular });
     }
@@ -132,14 +132,17 @@ export async function anularCuponesDeVenta(client, ventaId) {
     if (!v.rows[0]) return 0;
     const { sorteo_id, cliente_id, total, monto_por_cupon } = v.rows[0];
     const cupones = await client.query(
-        `UPDATE sorteo_cupones SET anulado = true WHERE venta_id = $1 AND anulado = false RETURNING id`,
+        `UPDATE sorteo_cupones SET anulado = true WHERE venta_id = $1 AND anulado = false RETURNING id, monto_por_cupon`,
         [ventaId]
     );
+    // El monto por cupon pudo cambiar despues de la venta: cada cupon guarda el
+    // monto con el que se emitio (los viejos sin dato usan el del sorteo).
+    const montoEmitido = cupones.rows.reduce((suma, c) => suma + Number(c.monto_por_cupon ?? monto_por_cupon), 0);
     await client.query(
         `UPDATE sorteo_clientes
             SET monto_pendiente = GREATEST(0, monto_pendiente - $3 + $4)
           WHERE sorteo_id = $1 AND cliente_id = $2`,
-        [sorteo_id, cliente_id, total, cupones.rows.length * Number(monto_por_cupon)]
+        [sorteo_id, cliente_id, total, montoEmitido]
     );
     // Evita revertir dos veces si se vuelve a llamar (anulada + NC total).
     await client.query(`UPDATE ventas SET sorteo_id = NULL WHERE id = $1`, [ventaId]);

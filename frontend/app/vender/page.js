@@ -13,6 +13,7 @@ import SelectorCuenta from "@/components/SelectorCuenta";
 import InsigniaMembresia from "@/components/InsigniaMembresia";
 import { useCuentasPago, nombreDeCuenta } from "@/lib/cuentasPago";
 import Recibo from "./Recibo";
+import SorteoVenta from "./SorteoVenta";
 
 const formatoGs = new Intl.NumberFormat("es-PY");
 
@@ -94,6 +95,9 @@ export default function Vender() {
   // cuando la compra suma cupones y el cliente no esta identificado.
   const [sorteoInfo, setSorteoInfo] = useState({ sorteo: null, pendiente: 0 });
   const [modalSorteo, setModalSorteo] = useState(null);
+  // Participante identificado por celular desde el recuadro del sorteo (sin
+  // elegir un cliente de la lista): { nombre, celular, pendiente }.
+  const [participante, setParticipante] = useState(null);
   const [datosSorteo, setDatosSorteo] = useState({ nombre: "", celular: "" });
   // Productos mas comprados historicamente por el cliente elegido - capa
   // aparte de la sugerencia de venta cruzada (esa es sobre el producto,
@@ -399,6 +403,7 @@ export default function Vender() {
     }
     setTipoPago(valor);
     setCliente(null);
+    setParticipante(null);
     setPrecioContadoCredito(false);
     setProductosFrecuentes([]);
     setBuscandoClienteOpcional(false);
@@ -487,6 +492,7 @@ export default function Vender() {
 
   function seleccionarCliente(c) {
     setCliente(c);
+    setParticipante(null);
     setPrecioContadoCredito(!!c.precio_contado_en_credito);
     setResultadosCliente([]);
     setBusquedaCliente("");
@@ -687,9 +693,8 @@ export default function Vender() {
   // Cupones del sorteo que sumaria esta compra (solo contado, campana vigente).
   // La cuota de una membresia no suma cupones del sorteo.
   const sorteoVigente = tipoPago === "contado" && !membresiaId && sorteoInfo.sorteo?.vigenteHoy ? sorteoInfo.sorteo : null;
-  const cuponesProyectados = sorteoVigente
-    ? Math.floor(((cliente ? sorteoInfo.pendiente : 0) + total) / sorteoVigente.montoPorCupon)
-    : 0;
+  const sorteoPendiente = cliente ? sorteoInfo.pendiente : participante ? participante.pendiente : 0;
+  const cuponesProyectados = sorteoVigente ? Math.floor((sorteoPendiente + total) / sorteoVigente.montoPorCupon) : 0;
 
   function elegirFormaNuevoPago(valor) {
     setNuevoPagoForma(valor);
@@ -761,6 +766,10 @@ export default function Vender() {
     }
     // Sorteo: si esta compra suma cupones y no hay cliente con celular, se
     // piden nombre y celular (o se marca que no participa) antes de cerrar.
+    // Cliente ya identificado por celular en el recuadro del sorteo: no hace falta pedirlo de nuevo.
+    if (!opcionesSorteo && !cliente && participante && sorteoVigente) {
+      opcionesSorteo = { clienteSorteo: { nombre: participante.nombre, celular: participante.celular } };
+    }
     if (cuponesProyectados > 0 && !opcionesSorteo && (!cliente || !cliente.celular)) {
       setDatosSorteo({ nombre: cliente?.nombre || "", celular: "" });
       setModalSorteo({ pagos: pagosParaEnviar });
@@ -908,6 +917,7 @@ Queda fiado a ${nombre}: Gs ${formatoGs.format(total - entrega)}.
     setRecibo(null);
     setCarrito([]);
     setCliente(null);
+    setParticipante(null);
     setProductosFrecuentes([]);
     setBuscandoClienteOpcional(false);
     setVendedorId("");
@@ -1869,16 +1879,15 @@ Queda fiado a ${nombre}: Gs ${formatoGs.format(total - entrega)}.
                 </div>
 
                 {sorteoVigente && (
-                  <p
-                    className={`mt-2 rounded-xl px-3 py-2 text-sm font-semibold ${
-                      cuponesProyectados > 0 ? "bg-emerald-50 text-emerald-700" : "bg-slate-50 text-slate-500"
-                    }`}
-                  >
-                    🎟 {sorteoVigente.nombre}:{" "}
-                    {cuponesProyectados > 0
-                      ? `esta compra suma ${cuponesProyectados} ${cuponesProyectados === 1 ? "cupón" : "cupones"}`
-                      : `cada Gs ${formatoGs.format(sorteoVigente.montoPorCupon)} de compras al contado = 1 cupón`}
-                  </p>
+                  <SorteoVenta
+                    sorteo={sorteoVigente}
+                    cliente={cliente}
+                    participante={participante}
+                    onParticipante={setParticipante}
+                    pendiente={sorteoPendiente}
+                    total={total}
+                    cupones={cuponesProyectados}
+                  />
                 )}
 
                 {carrito.some((i) => i.descuentoMonto > 0 || i.precioLibre) && yo?.rol === "cajero" && (

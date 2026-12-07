@@ -571,6 +571,19 @@ function lineasTicketFacturaLegal(empresa, cliente, venta, items, qrDataUrl, log
   return lineas;
 }
 
+// Aviso del sorteo en el ticket: cuanto lleva acumulado el cliente y cuanto le
+// falta para el proximo cupon. Solo si la compra quedo a nombre de un
+// participante (el servidor devuelve cuponPendiente) y el sorteo sigue activo.
+function textoSorteoPendiente(venta) {
+  const monto = Number(venta?.sorteo?.montoPorCupon);
+  if (venta?.cuponPendiente == null || !(monto > 0)) return null;
+  const acumulado = Number(venta.cuponPendiente);
+  const falta = formatoGs.format(Math.max(0, monto - acumulado));
+  return acumulado > 0
+    ? `Sorteo: llevás Gs ${formatoGs.format(acumulado)} acumulados. Te faltan Gs ${falta} para tu próximo cupón.`
+    : `Sorteo: te faltan Gs ${falta} para tu próximo cupón.`;
+}
+
 // Version en texto plano del ticket comun (ticket_comun) - mismo criterio
 // que lineasTicketFacturaLegal, calcado del JSX del componente Recibo de
 // mas abajo.
@@ -619,6 +632,8 @@ function lineasTicketComun(empresa, cliente, venta, items, entregaInicial, numer
     lineas.push({ texto: `${FORMAS_PAGO_ETIQUETA[p.formaPago]}: Gs ${formatoGs.format(p.monto)}` });
   }
   if (venta.vuelto > 0) lineas.push({ texto: `Vuelto: Gs ${formatoGs.format(venta.vuelto)}` });
+  const avisoSorteo = textoSorteoPendiente(venta);
+  if (avisoSorteo) lineas.push(SEPARADOR, { texto: avisoSorteo, alineacion: "centro" });
   if (venta.tipoPago === "credito") {
     lineas.push(
       { texto: venta.saldoPendiente > 0 ? "FIADO — queda a cuenta del cliente" : "Cubierto en el momento", negrita: true },
@@ -1073,6 +1088,12 @@ export default function Recibo({
           </p>
         ))}
         {venta.vuelto > 0 && <p className="text-sm">Vuelto: Gs {formatoGs.format(venta.vuelto)}</p>}
+        {textoSorteoPendiente(venta) && (
+          <>
+            <div className="my-2 border-t-2 border-dashed border-slate-300" />
+            <p className="text-center text-sm font-semibold">{textoSorteoPendiente(venta)}</p>
+          </>
+        )}
         {venta.tipoPago === "credito" && (
           <>
             <p className="text-sm font-bold">

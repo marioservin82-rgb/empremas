@@ -1062,7 +1062,12 @@ export async function crearVenta(req, res) {
                 cupones: cuponesEmitidos,
                 cuponPendiente,
                 sorteo: sorteoActivo
-                    ? { nombre: sorteoActivo.nombre, fechaSorteo: sorteoActivo.fecha_sorteo_texto, premios: sorteoActivo.premios }
+                    ? {
+                          nombre: sorteoActivo.nombre,
+                          fechaSorteo: sorteoActivo.fecha_sorteo_texto,
+                          premios: sorteoActivo.premios,
+                          montoPorCupon: Number(sorteoActivo.monto_por_cupon),
+                      }
                     : null,
                 ...infoCredito,
             };
