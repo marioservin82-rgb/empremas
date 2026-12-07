@@ -395,7 +395,7 @@ export default function ImportadorFactura({ onCargar }) {
       {datos.yaCargada && (
         <p className="mb-3 rounded-lg bg-red-50 px-3 py-2 text-sm font-semibold text-red-700">
           Esta factura ya está cargada como compra (fecha {datos.yaCargada.fecha.split("-").reverse().join("/")}). No se puede cargar dos
-          veces.
+          veces; si fue un error, anulá esa compra primero.
         </p>
       )}
 

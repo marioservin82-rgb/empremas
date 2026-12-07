@@ -3,7 +3,7 @@ import { autenticar } from '../middleware/autenticar.js';
 import { permitirRolesOPermiso } from '../middleware/permitirRoles.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { importarFacturaCompra } from '../controllers/comprasImportarController.js';
-import { crearCompra, listarCompras, resumenCompras, obtenerCompra, anularCompra, editarCompra, ultimosPreciosCompra } from '../controllers/comprasController.js';
+import { crearCompra, listarCompras, resumenCompras, obtenerCompra, anularCompra, editarCompra, ultimosPreciosCompra, verificarFacturaCompra } from '../controllers/comprasController.js';
 
 const router = Router();
 
@@ -19,6 +19,8 @@ router.get('/', asyncHandler(listarCompras));
 router.get('/resumen', asyncHandler(resumenCompras));
 // Ultimo precio pagado por producto (muestra costos: dueno/encargado, como registrar compras).
 router.get('/ultimos-precios', permitirRolesOPermiso(['dueno', 'encargado'], 'gestionar_compras'), asyncHandler(ultimosPreciosCompra));
+// Avisa si esa factura (numero) del proveedor ya esta cargada.
+router.get('/verificar-factura', permitirRolesOPermiso(['dueno', 'encargado'], 'gestionar_compras'), asyncHandler(verificarFacturaCompra));
 router.get('/:id', asyncHandler(obtenerCompra));
 router.patch('/:id', permitirRolesOPermiso(['dueno', 'encargado'], 'gestionar_compras'), asyncHandler(editarCompra));
 router.post('/:id/anular', permitirRolesOPermiso(['dueno', 'encargado'], 'gestionar_compras'), asyncHandler(anularCompra));

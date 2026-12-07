@@ -133,6 +133,8 @@ export default function NuevaCompra() {
   const [fechaCompra, setFechaCompra] = useState(hoyISO());
   const [timbrado, setTimbrado] = useState("");
   const [numeroFactura, setNumeroFactura] = useState("");
+  // Compra ya cargada con ese numero de factura de este proveedor: { fecha, total } o null.
+  const [facturaRepetida, setFacturaRepetida] = useState(null);
 
   const [busquedaProducto, setBusquedaProducto] = useState("");
   const [resultadosProducto, setResultadosProducto] = useState([]);
@@ -502,7 +504,26 @@ export default function NuevaCompra() {
     proveedor && carrito.length > 0 && carritoValido && !hayPreciosBajoCosto;
   const puedeConfirmarContado = puedeConfirmarCredito && pagos.length > 0 && restante === 0;
 
-  async function confirmarCompra(tipoPago) {
+  // Aviso apenas se escribe el numero: ¿esa factura de ese proveedor ya esta cargada?
+  const numeroFacturaDebounced = useDebounced(numeroFactura);
+  useEffect(() => {
+    const digitos = numeroFacturaDebounced.replace(/\D/g, "");
+    if (!proveedor?.id || digitos.length < 4) {
+      setFacturaRepetida(null);
+      return;
+    }
+    let vigente = true;
+    apiFetch(
+      `/api/compras/verificar-factura?proveedorId=${proveedor.id}&numeroFactura=${encodeURIComponent(numeroFacturaDebounced)}`
+    )
+      .then((d) => vigente && setFacturaRepetida(d.repetida))
+      .catch(() => vigente && setFacturaRepetida(null));
+    return () => {
+      vigente = false;
+    };
+  }, [proveedor?.id, numeroFacturaDebounced]);
+
+  async function confirmarCompra(tipoPago, confirmarFacturaRepetida = false) {
     setError("");
     setEnviando(true);
     try {
@@ -514,6 +535,7 @@ export default function NuevaCompra() {
           fechaCompra,
           timbrado: timbrado || null,
           numeroFactura: numeroFactura || null,
+          confirmarFacturaRepetida: confirmarFacturaRepetida || undefined,
           pagos: tipoPago === "contado" ? pagos : [],
           // Solo si el proveedor sigue siendo el de la factura importada.
           cdc: importada && proveedor.id === importada.proveedorId ? importada.cdc : undefined,
@@ -538,7 +560,16 @@ export default function NuevaCompra() {
       setTimbrado("");
       setNumeroFactura("");
       setImportada(null);
+      setFacturaRepetida(null);
     } catch (err) {
+      if (err.datos?.facturaRepetida) {
+        // Misma factura ya cargada: se pregunta antes de duplicarla.
+        setEnviando(false);
+        if (window.confirm(`${err.message}\n\nSi la cargás de nuevo se duplica el stock y la deuda.\n\n¿Querés cargarla igual?`)) {
+          return await confirmarCompra(tipoPago, true);
+        }
+        return;
+      }
       setError(err.message);
     } finally {
       setEnviando(false);
@@ -745,6 +776,12 @@ export default function NuevaCompra() {
                   />
                 </div>
               </div>
+              {facturaRepetida && (
+                <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-800">
+                  Ojo: ya cargaste la factura {numeroFactura} de este proveedor (compra del {facturaRepetida.fecha} por Gs{" "}
+                  {formatoGs.format(facturaRepetida.total)}). Si es la misma, no la cargues de nuevo.
+                </p>
+              )}
             </div>
 
             <div className={carrito.length > 0 ? "lg:grid lg:grid-cols-[1fr_320px] lg:items-start lg:gap-6" : ""}>

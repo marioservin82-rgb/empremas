@@ -1,4 +1,5 @@
 import { consultaDeEmpresa } from '../config/db.js';
+import { buscarFacturaRepetida } from '../utils/facturaCompraRepetida.js';
 import {
     consultarFacturaRecibida,
     leerXmlFacturaRecibida,
@@ -102,6 +103,18 @@ export async function importarFacturaCompra(req, res) {
         `SELECT id, to_char(fecha_compra, 'YYYY-MM-DD') AS fecha FROM compras WHERE cdc = $1 AND anulada = false LIMIT 1`,
         [factura.cdc]
     );
+    // Tambien si la cargaron antes a mano (sin CDC): mismo proveedor y mismo
+    // numero de factura.
+    if (!yaCargadaRes.rows[0] && proveedor) {
+        const repetida = await buscarFacturaRepetida(
+            (sql, params) => consultaDeEmpresa(empresaId, sql, params),
+            proveedor.id,
+            factura.numero
+        );
+        if (repetida) {
+            yaCargadaRes.rows[0] = { id: repetida.id, fecha: repetida.fecha.split('/').reverse().join('-') };
+        }
+    }
 
     // Vinculos aprendidos de este proveedor.
     const claveDe = (it) => it.codigo || it.codigoBarras || null;

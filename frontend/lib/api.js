@@ -18,6 +18,12 @@ export async function apiFetch(ruta, opciones = {}) {
     },
   });
   const datos = await resp.json().catch(() => ({}));
-  if (!resp.ok) throw new Error(datos.error || "Ocurrió un error");
+  if (!resp.ok) {
+    const error = new Error(datos.error || "Ocurrió un error");
+    // Para quien necesite distinguir el caso (ej. 409 "ya cargada, ¿igual?").
+    error.estado = resp.status;
+    error.datos = datos;
+    throw error;
+  }
   return datos;
 }

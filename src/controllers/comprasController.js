@@ -1,6 +1,17 @@
 import { transaccionDeEmpresa, consultaDeEmpresa } from '../config/db.js';
 import { ErrorNegocio } from '../utils/errorNegocio.js';
 import { contextoCuentas, cuentaDePago } from '../utils/cuentasPago.js';
+import { buscarFacturaRepetida } from '../utils/facturaCompraRepetida.js';
+
+// La factura (mismo numero, mismo proveedor) ya esta cargada: se responde 409
+// para que la pantalla pregunte si igual se carga (ver crearCompra).
+class FacturaRepetida extends ErrorNegocio {
+    constructor(repetida, numeroFactura) {
+        super(
+            `Ya cargaste la factura ${numeroFactura} de este proveedor (compra del ${repetida.fecha} por Gs ${Number(repetida.total).toLocaleString('es-PY')}).`
+        );
+    }
+}
 
 const FORMAS_PAGO = ['efectivo', 'transferencia', 'tarjeta_credito', 'tarjeta_debito'];
 
@@ -104,6 +115,13 @@ export async function crearCompra(req, res) {
                         `Esa factura ya está cargada (compra del ${repetida.rows[0].fecha}). Si fue un error, anulá esa compra primero.`
                     );
                 }
+            }
+            // Misma factura (mismo numero) del mismo proveedor ya cargada, con o
+            // sin CDC: se frena y se pregunta, para no cargarla dos veces. Si de
+            // verdad es otra (ej. numeracion repetida), se confirma y sigue.
+            if (numeroFactura && !req.body.confirmarFacturaRepetida) {
+                const repetida = await buscarFacturaRepetida((sql, params) => cliente.query(sql, params), proveedorId, numeroFactura);
+                if (repetida) throw new FacturaRepetida(repetida, numeroFactura);
             }
             let total = 0;
             const itemsCalculados = [];
@@ -309,11 +327,27 @@ export async function crearCompra(req, res) {
 
         res.status(201).json(compra);
     } catch (error) {
+        if (error instanceof FacturaRepetida) {
+            return res.status(409).json({ error: error.message, facturaRepetida: true });
+        }
         if (error instanceof ErrorNegocio) {
             return res.status(400).json({ error: error.message });
         }
         throw error;
     }
+}
+
+// GET /api/compras/verificar-factura?proveedorId=&numeroFactura=
+// Para avisar en pantalla apenas se escribe el numero, antes de confirmar.
+export async function verificarFacturaCompra(req, res) {
+    const { empresaId } = req.usuario;
+    const { proveedorId, numeroFactura } = req.query;
+    const repetida = await buscarFacturaRepetida(
+        (sql, params) => consultaDeEmpresa(empresaId, sql, params),
+        proveedorId,
+        numeroFactura
+    );
+    res.json({ repetida: repetida ? { id: repetida.id, fecha: repetida.fecha, total: Number(repetida.total) } : null });
 }
 
 // Ultimo precio pagado por cada producto (solo lectura), para mostrarlo al cargar
