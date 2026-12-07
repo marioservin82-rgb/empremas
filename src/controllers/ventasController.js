@@ -364,10 +364,14 @@ export async function crearVenta(req, res) {
                         participante = await clienteParaSorteo(cliente, empresaId, clienteId, clienteSorteo);
                     } else if (clienteId) {
                         const fila = await cliente.query(
-                            `SELECT id, nombre, celular, es_generico FROM clientes WHERE id = $1`,
+                            `SELECT id, nombre, celular, telefono, es_generico FROM clientes WHERE id = $1`,
                             [clienteId]
                         );
-                        if (fila.rows[0] && !fila.rows[0].es_generico) participante = fila.rows[0];
+                        if (fila.rows[0] && !fila.rows[0].es_generico) {
+                            participante = fila.rows[0];
+                            // Con celular o teléfono ya registrado no se pide de nuevo.
+                            participante.celular = participante.celular || participante.telefono || null;
+                        }
                     }
                 }
             }

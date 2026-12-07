@@ -80,11 +80,12 @@ export async function sorteoActual(req, res) {
     if (celular) {
         const c = await consultaDeEmpresa(
             empresaId,
-            `SELECT c.id, c.nombre, c.celular, COALESCE(sc.monto_pendiente, 0) AS monto_pendiente
+            `SELECT c.id, c.nombre, COALESCE(c.celular, c.telefono) AS celular, COALESCE(sc.monto_pendiente, 0) AS monto_pendiente
                FROM clientes c
                LEFT JOIN sorteo_clientes sc ON sc.cliente_id = c.id AND sc.sorteo_id = $2
               WHERE c.activo = true AND c.es_generico = false
-                AND right(regexp_replace(c.celular, '\\D', '', 'g'), 9) = right($1, 9)
+                AND (right(regexp_replace(COALESCE(c.celular, ''), '\\D', '', 'g'), 8) = right($1, 8)
+                  OR right(regexp_replace(COALESCE(c.telefono, ''), '\\D', '', 'g'), 8) = right($1, 8))
               ORDER BY c.creado_en DESC LIMIT 1`,
             [celular, fila.id]
         );

@@ -30,24 +30,31 @@ export async function clienteParaSorteo(client, empresaId, clienteId, datos) {
     const celular = celularNormalizado(datos?.celular);
 
     if (clienteId) {
-        const fila = await client.query(`SELECT id, nombre, celular, es_generico FROM clientes WHERE id = $1`, [clienteId]);
+        const fila = await client.query(`SELECT id, nombre, celular, telefono, es_generico FROM clientes WHERE id = $1`, [clienteId]);
         const c = fila.rows[0];
         if (!c) throw new ErrorNegocio('El cliente no existe');
-        if (!c.celular && celular) {
+        // Un cliente ya registrado con celular o teléfono no necesita que se lo
+        // vuelvan a cargar: se usa el que tiene. Solo si el cajero escribió un
+        // celular y el cliente no tenía ninguno, se completa la ficha.
+        if (!c.celular && !c.telefono && celular) {
             await client.query(`UPDATE clientes SET celular = $2 WHERE id = $1`, [clienteId, celular]);
             c.celular = celular;
         }
-        if (!c.celular) throw new ErrorNegocio('Para participar del sorteo cargá el celular del cliente');
-        return { id: c.id, nombre: c.nombre, celular: c.celular };
+        const contacto = c.celular || c.telefono;
+        if (!contacto) throw new ErrorNegocio('Para participar del sorteo cargá el celular del cliente');
+        return { id: c.id, nombre: c.nombre, celular: contacto };
     }
 
-    if (!nombre || !celular || celular.length < 12) {
+    // 11 dígitos alcanzan para un teléfono fijo (595 + 21 + 6 dígitos): un
+    // cliente ya registrado solo con teléfono también participa.
+    if (!nombre || !celular || celular.length < 11) {
         throw new ErrorNegocio('Para participar del sorteo cargá nombre y celular del cliente');
     }
     const existente = await client.query(
-        `SELECT id, nombre, celular FROM clientes
+        `SELECT id, nombre, COALESCE(celular, telefono) AS celular FROM clientes
           WHERE activo = true AND es_generico = false
-            AND right(regexp_replace(celular, '\\D', '', 'g'), 9) = right($1, 9)
+            AND (right(regexp_replace(COALESCE(celular, ''), '\\D', '', 'g'), 8) = right($1, 8)
+              OR right(regexp_replace(COALESCE(telefono, ''), '\\D', '', 'g'), 8) = right($1, 8))
           ORDER BY creado_en DESC LIMIT 1`,
         [celular]
     );

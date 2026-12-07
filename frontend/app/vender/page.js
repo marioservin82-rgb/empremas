@@ -770,7 +770,7 @@ export default function Vender() {
     if (!opcionesSorteo && !cliente && participante && sorteoVigente) {
       opcionesSorteo = { clienteSorteo: { nombre: participante.nombre, celular: participante.celular } };
     }
-    if (cuponesProyectados > 0 && !opcionesSorteo && (!cliente || !cliente.celular)) {
+    if (cuponesProyectados > 0 && !opcionesSorteo && (!cliente || !(cliente.celular || cliente.telefono))) {
       setDatosSorteo({ nombre: cliente?.nombre || "", celular: "" });
       setModalSorteo({ pagos: pagosParaEnviar });
       return;
