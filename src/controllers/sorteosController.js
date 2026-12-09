@@ -14,6 +14,7 @@ function aSorteo(f) {
         id: f.id,
         nombre: f.nombre,
         montoPorCupon: Number(f.monto_por_cupon),
+        creditoMaxDias: f.credito_max_dias ?? null,
         vigenteDesde: f.vigente_desde,
         vigenteHasta: f.vigente_hasta,
         fechaSorteo: f.fecha_sorteo,
@@ -119,6 +120,18 @@ function validarDatos(body, { parcial }) {
         if (!Number.isInteger(monto) || monto <= 0) return { error: 'El monto por cupón debe ser un número entero mayor a 0' };
         out.montoPorCupon = monto;
     }
+    // Plazo maximo (dias) del credito que participa; vacio = el credito no participa.
+    if (body.creditoMaxDias !== undefined) {
+        if (body.creditoMaxDias === null || body.creditoMaxDias === '') {
+            out.creditoMaxDias = null;
+        } else {
+            const dias = Number(body.creditoMaxDias);
+            if (!Number.isInteger(dias) || dias <= 0 || dias > 365) {
+                return { error: 'El plazo del crédito que participa debe ser un número entero de días (o dejalo vacío)' };
+            }
+            out.creditoMaxDias = dias;
+        }
+    }
     for (const [campo, etiqueta] of [
         ['vigenteDesde', 'inicio'],
         ['vigenteHasta', 'fin'],
@@ -152,8 +165,8 @@ export async function crearSorteo(req, res) {
     }
     const r = await consultaDeEmpresa(
         empresaId,
-        `INSERT INTO sorteos (empresa_id, nombre, monto_por_cupon, vigente_desde, vigente_hasta, fecha_sorteo, premios)
-         VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+        `INSERT INTO sorteos (empresa_id, nombre, monto_por_cupon, vigente_desde, vigente_hasta, fecha_sorteo, premios, credito_max_dias)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
         [
             empresaId,
             datos.nombre,
@@ -162,6 +175,7 @@ export async function crearSorteo(req, res) {
             datos.vigenteHasta || null,
             datos.fechaSorteo || null,
             datos.premios || null,
+            datos.creditoMaxDias ?? null,
         ]
     );
     res.status(201).json({ id: r.rows[0].id });
@@ -205,7 +219,8 @@ export async function actualizarSorteo(req, res) {
             vigente_hasta = CASE WHEN $6::boolean THEN $7::date ELSE vigente_hasta END,
             fecha_sorteo = CASE WHEN $8::boolean THEN $9::date ELSE fecha_sorteo END,
             premios = CASE WHEN $10::boolean THEN $11 ELSE premios END,
-            activo = COALESCE($12, activo)
+            activo = COALESCE($12, activo),
+            credito_max_dias = CASE WHEN $13::boolean THEN $14::integer ELSE credito_max_dias END
          WHERE id = $1`,
         [
             id,
@@ -220,6 +235,8 @@ export async function actualizarSorteo(req, res) {
             'premios' in datos,
             datos.premios ?? null,
             typeof activo === 'boolean' ? activo : null,
+            'creditoMaxDias' in datos,
+            datos.creditoMaxDias ?? null,
         ]
     );
     res.json({ ok: true });

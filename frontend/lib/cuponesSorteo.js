@@ -26,9 +26,13 @@ export function datosDeCupones(venta) {
     fechaSorteo: primero.fecha_sorteo,
     premios: primero.premios,
   };
+  // Los cupones de un cobro a credito salen con el recibo de cobro.
+  const numeroRecibo = venta.numeroRecibo ?? venta.numero_recibo;
   const referencia = venta.de_numero_formateado
     ? `Factura ${venta.de_numero_formateado}`
-    : `Ticket N° ${venta.numeroTicket ?? venta.numero_ticket}`;
+    : numeroRecibo != null
+      ? `Recibo N° ${numeroRecibo}`
+      : `Ticket N° ${venta.numeroTicket ?? venta.numero_ticket}`;
   return {
     cupones: crudos.map((c) => ({
       numero: c.numero,

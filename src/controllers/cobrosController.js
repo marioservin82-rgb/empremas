@@ -4,6 +4,7 @@ import { turnoAbiertoDe } from './turnosController.js';
 import { calcularCodigoVerificacion } from '../utils/verificacionRecibo.js';
 import { tienePermiso } from '../utils/permisos.js';
 import { contextoCuentas, cuentaDePago } from '../utils/cuentasPago.js';
+import { emitirCuponesDeCobro } from '../utils/cuponesSorteo.js';
 
 const FORMAS_PAGO = ['efectivo', 'transferencia', 'tarjeta_credito', 'tarjeta_debito'];
 
@@ -200,6 +201,16 @@ export async function crearCobro(req, res) {
                 aplicaciones: aplicaciones.map((a) => ({ ventaId: a.ventaId, montoAplicado: a.montoAplicado })),
             });
 
+            // Sorteo: lo cobrado a tiempo de ventas a credito de plazo corto
+            // suma al acumulado del cliente y, si junta el monto, sale el
+            // cupon junto con el recibo.
+            const sorteoCobro = await emitirCuponesDeCobro(cliente, {
+                empresaId,
+                cobroId,
+                clienteId,
+                aplicaciones: aplicaciones.map((a) => ({ ventaId: a.ventaId, montoAplicado: a.montoAplicado })),
+            });
+
             return {
                 id: cobroId,
                 empresaId,
@@ -210,6 +221,9 @@ export async function crearCobro(req, res) {
                 monto: Number(monto),
                 pagos,
                 aplicaciones,
+                cupones: sorteoCobro?.cupones ?? [],
+                cuponPendiente: sorteoCobro ? sorteoCobro.pendiente : null,
+                sorteo: sorteoCobro?.sorteo ?? null,
                 saldoAnterior,
                 saldoRestante,
                 clienteSaldoQuedaEnCero: saldoRestante <= 0.01,
@@ -413,7 +427,18 @@ export async function obtenerCobro(req, res) {
         aplicaciones: aplicaciones.map((a) => ({ ventaId: a.ventaId, montoAplicado: a.montoAplicado })),
     });
 
+    // Cupones del sorteo que salieron con este recibo (para reimprimirlos).
+    const cuponesResultado = await consultaDeEmpresa(
+        empresaId,
+        `SELECT c.numero, c.cliente_nombre, c.cliente_celular, c.anulado, s.nombre AS sorteo_nombre,
+                to_char(s.fecha_sorteo, 'YYYY-MM-DD') AS fecha_sorteo, s.premios
+           FROM sorteo_cupones c JOIN sorteos s ON s.id = c.sorteo_id
+          WHERE c.cobro_id = $1 ORDER BY c.numero`,
+        [cobroId]
+    );
+
     res.json({
+        cupones: cuponesResultado.rows,
         id: cobro.id,
         empresaId,
         creadoEn: cobro.creado_en,

@@ -2409,6 +2409,13 @@ ALTER TABLE ventas ADD COLUMN sorteo_id UUID REFERENCES sorteos(id);
 -- emitio (NULL en los viejos, que se completan al cambiar el monto).
 ALTER TABLE sorteo_cupones ADD COLUMN monto_por_cupon NUMERIC(14,2);
 
+-- Credito corto que participa: las ventas a credito de hasta credito_max_dias
+-- de plazo suman al sorteo cuando se cobran a tiempo (NULL = no participan).
+-- El cupon queda ligado al cobro (recibo) que lo genero.
+ALTER TABLE sorteos ADD COLUMN credito_max_dias INTEGER CHECK (credito_max_dias IS NULL OR credito_max_dias > 0);
+ALTER TABLE sorteo_cupones ADD COLUMN cobro_id UUID REFERENCES cobros(id);
+CREATE INDEX idx_sorteo_cupones_cobro ON sorteo_cupones (cobro_id) WHERE cobro_id IS NOT NULL;
+
 -- Presupuesto: forma de pago y observacion (se imprimen en el presupuesto).
 ALTER TABLE presupuestos ADD COLUMN forma_pago TEXT;
 ALTER TABLE presupuestos ADD COLUMN observacion TEXT;

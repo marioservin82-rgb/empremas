@@ -17,7 +17,7 @@ function fecha(f) {
   return new Date(`${String(f).slice(0, 10)}T00:00:00`).toLocaleDateString("es-PY");
 }
 
-const FORM_VACIO = { nombre: "", montoPorCupon: "30000", vigenteDesde: "", vigenteHasta: "", fechaSorteo: "", premios: "" };
+const FORM_VACIO = { nombre: "", montoPorCupon: "30000", creditoMaxDias: "", vigenteDesde: "", vigenteHasta: "", fechaSorteo: "", premios: "" };
 
 export default function SorteoPagina() {
   const router = useRouter();
@@ -56,6 +56,7 @@ export default function SorteoPagina() {
         setForm({
           nombre: a.nombre,
           montoPorCupon: String(a.montoPorCupon),
+          creditoMaxDias: a.creditoMaxDias ? String(a.creditoMaxDias) : "",
           vigenteDesde: a.vigenteDesde || "",
           vigenteHasta: a.vigenteHasta || "",
           fechaSorteo: a.fechaSorteo || "",
@@ -101,6 +102,7 @@ export default function SorteoPagina() {
     return {
       nombre: form.nombre,
       montoPorCupon: Number(form.montoPorCupon),
+      creditoMaxDias: form.creditoMaxDias ? Number(form.creditoMaxDias) : null,
       vigenteDesde: form.vigenteDesde || null,
       vigenteHasta: form.vigenteHasta || null,
       fechaSorteo: form.fechaSorteo || null,
@@ -194,7 +196,9 @@ export default function SorteoPagina() {
           <p className="mb-4 text-sm text-slate-400">
             {activo
               ? activo.vigenteHoy
-                ? "Activo: las ventas al contado suman cupones."
+                ? activo.creditoMaxDias
+                  ? `Activo: suman las ventas al contado y los cobros a tiempo de ventas a crédito de hasta ${activo.creditoMaxDias} días.`
+                  : "Activo: las ventas al contado suman cupones."
                 : "Activo, pero hoy está fuera de las fechas de vigencia: no suma cupones."
               : "Cada compra al contado suma cupones; el sobrante se acumula por cliente."}
           </p>
@@ -217,6 +221,22 @@ export default function SorteoPagina() {
               Si lo cambiás, vale desde la próxima venta: los cupones ya emitidos no cambian y lo acumulado por cada cliente se conserva.
             </p>
           )}
+
+          <label className={`${etiqueta} mt-4`}>Crédito que participa: plazo de hasta (días)</label>
+          <input
+            type="number"
+            min="1"
+            max="365"
+            value={form.creditoMaxDias}
+            onChange={actualizar("creditoMaxDias")}
+            disabled={!esDueno}
+            className={campo}
+            placeholder="Vacío = las ventas a crédito no participan"
+          />
+          <p className="mt-1 text-xs text-slate-400">
+            Las ventas a crédito con ese plazo o menos suman al sorteo cuando se cobran a tiempo (hasta el día del vencimiento): el cupón sale con el
+            recibo de cobro. Solo cuentan ventas y cobros dentro de las fechas del sorteo, y suma lo cobrado.
+          </p>
 
           <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
             <div>

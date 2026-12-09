@@ -85,7 +85,7 @@ export async function pendienteDeCliente(client, sorteoId, clienteId) {
 // Emite los cupones de una venta contado. Devuelve { cupones: [...], pendiente }.
 // Bloquea la fila del sorteo (numeracion correlativa sin duplicados) y la del
 // acumulador del cliente.
-export async function emitirCuponesDeVenta(client, { empresaId, sorteo, ventaId, cliente, total }) {
+export async function emitirCuponesDeVenta(client, { empresaId, sorteo, ventaId, cliente, total, cobroId = null }) {
     await client.query(
         `INSERT INTO sorteo_clientes (empresa_id, sorteo_id, cliente_id, monto_pendiente)
          VALUES ($1, $2, $3, 0) ON CONFLICT (sorteo_id, cliente_id) DO NOTHING`,
@@ -114,13 +114,75 @@ export async function emitirCuponesDeVenta(client, { empresaId, sorteo, ventaId,
     for (let i = 0; i < cantidad; i++) {
         const numero = primero + i;
         await client.query(
-            `INSERT INTO sorteo_cupones (empresa_id, sorteo_id, numero, venta_id, cliente_id, cliente_nombre, cliente_celular, monto_por_cupon)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-            [empresaId, sorteo.id, numero, ventaId, cliente.id, cliente.nombre, cliente.celular, sorteo.monto_por_cupon]
+            `INSERT INTO sorteo_cupones (empresa_id, sorteo_id, numero, venta_id, cliente_id, cliente_nombre, cliente_celular, monto_por_cupon, cobro_id)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+            [empresaId, sorteo.id, numero, ventaId, cliente.id, cliente.nombre, cliente.celular, sorteo.monto_por_cupon, cobroId]
         );
         cupones.push({ numero, clienteNombre: cliente.nombre, clienteCelular: cliente.celular });
     }
     return { cupones, pendiente: pendienteNuevo };
+}
+
+// Cupones por un cobro de ventas a credito (se llama al emitir el recibo).
+// Suma al acumulado del cliente lo cobrado de cada factura que cumpla TODO:
+//   - el sorteo admite credito (credito_max_dias) y esta vigente hoy;
+//   - el plazo de la factura (vencimiento - dia de la venta) no pasa de ese maximo;
+//   - se cobra a tiempo: hoy <= vencimiento (inclusive);
+//   - la venta se hizo dentro de las fechas del sorteo (el cobro, hoy, ya esta
+//     dentro porque el sorteo tiene que estar vigente).
+// `aplicaciones` = [{ ventaId, montoAplicado }] del cobro. Devuelve null si nada
+// de este cobro participa, o { cupones, pendiente, sorteo } (cupones puede ser
+// [] si todavia no se junto el monto).
+export async function emitirCuponesDeCobro(client, { empresaId, cobroId, clienteId, aplicaciones }) {
+    if (!aplicaciones || aplicaciones.length === 0) return null;
+    const sorteo = await sorteoVigente(client, empresaId);
+    if (!sorteo || !sorteo.credito_max_dias) return null;
+
+    const elegibles = await client.query(
+        `SELECT v.id, ap.monto
+           FROM unnest($1::uuid[], $2::numeric[]) AS ap(id, monto)
+           JOIN ventas v ON v.id = ap.id
+          WHERE v.anulada = false AND v.tipo_pago = 'credito' AND v.vencimiento IS NOT NULL
+            AND v.vencimiento - (v.creado_en AT TIME ZONE 'America/Asuncion')::date <= $3
+            AND (now() AT TIME ZONE 'America/Asuncion')::date <= v.vencimiento
+            AND ($4::date IS NULL OR (v.creado_en AT TIME ZONE 'America/Asuncion')::date >= $4::date)
+            AND ($5::date IS NULL OR (v.creado_en AT TIME ZONE 'America/Asuncion')::date <= $5::date)`,
+        [
+            aplicaciones.map((a) => a.ventaId),
+            aplicaciones.map((a) => a.montoAplicado),
+            sorteo.credito_max_dias,
+            sorteo.vigente_desde,
+            sorteo.vigente_hasta,
+        ]
+    );
+    if (elegibles.rows.length === 0) return null;
+    const total = elegibles.rows.reduce((suma, f) => suma + Number(f.monto), 0);
+    if (!(total > 0)) return null;
+
+    const fila = await client.query(`SELECT id, nombre, celular, telefono, es_generico FROM clientes WHERE id = $1`, [clienteId]);
+    const c = fila.rows[0];
+    if (!c || c.es_generico) return null;
+
+    // Sin celular ni telefono igual participa (el nombre queda en el cupon):
+    // no se frena el cobro por esto.
+    const participante = { id: c.id, nombre: c.nombre, celular: c.celular || c.telefono || null };
+    const emision = await emitirCuponesDeVenta(client, {
+        empresaId,
+        sorteo,
+        ventaId: elegibles.rows[elegibles.rows.length - 1].id,
+        cliente: participante,
+        total,
+        cobroId,
+    });
+    return {
+        ...emision,
+        sorteo: {
+            nombre: sorteo.nombre,
+            fechaSorteo: sorteo.fecha_sorteo_texto,
+            premios: sorteo.premios,
+            montoPorCupon: Number(sorteo.monto_por_cupon),
+        },
+    };
 }
 
 // Revierte la participacion de una venta en el sorteo (venta anulada o Nota

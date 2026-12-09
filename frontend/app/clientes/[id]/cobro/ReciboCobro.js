@@ -6,6 +6,8 @@ import { imprimirTicket } from "@/lib/agenteImpresion";
 import { nombresEmpresa, lineasNombreEmpresa } from "@/lib/encabezadoEmpresa";
 import { logoParaTicket } from "@/lib/logoEmpresa";
 import { montoEnLetras } from "@/lib/numeroALetras";
+import { imprimirCupones } from "@/lib/cuponesSorteo";
+import CuponesSorteo from "../../../vender/CuponesSorteo";
 
 const formatoGs = new Intl.NumberFormat("es-PY");
 
@@ -147,7 +149,10 @@ export default function ReciboCobro({ empresa, cobro, cliente, emisorNombre, onN
         empresa.impresora_agente_nombre,
         lineasReciboCobro(empresa, cliente, cobro, fecha, emisorNombre, qr, logoTicket),
         () => window.print()
-      );
+      ).then(() => {
+        // Cupones del sorteo que salieron con este recibo: salen justo despues.
+        if (cobro.cupones?.some((c) => !c.anulado)) return imprimirCupones(empresa, cobro);
+      });
     }
   }
 
@@ -329,6 +334,8 @@ export default function ReciboCobro({ empresa, cobro, cliente, emisorNombre, onN
           <div className="mt-8 border-t border-slate-400" />
         </div>
       )}
+
+      <CuponesSorteo empresa={empresa} venta={cobro} />
 
       <div className="flex gap-2 print:hidden">
         <button onClick={imprimir} className="rounded-xl bg-brand px-5 py-3 font-semibold text-white hover:bg-brand-light">
